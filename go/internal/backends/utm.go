@@ -45,7 +45,7 @@ func init() { backend.Register(UTM, utm{}) }
 const (
 	utmAppPath        = "/Applications/UTM.app"
 	utmDefaultDiskGiB = 80
-	utmDefaultCPUs    = 4
+	utmDefaultCPUs    = 6
 )
 
 func (utm) State(ctx context.Context, id vmid.ID) backend.State {

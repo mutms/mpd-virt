@@ -75,7 +75,7 @@ func createCmd() *cobra.Command {
 	cmd.Flags().StringVar(&backendFlag, "backend", "", "platform to create on ("+backend.List()+") — required unless default_backend is set in config.json")
 	cmd.Flags().StringVar(&image, "image", backends.DefaultContainerImage(), "base image to run — container backend")
 	cmd.Flags().StringVar(&memory, "memory", "12g", "memory: container --memory, or VM RAM (utm, libvirt)")
-	cmd.Flags().IntVar(&cpus, "cpus", 0, "virtual CPUs — container, utm, libvirt (default 4; container: its own configured default)")
+	cmd.Flags().IntVar(&cpus, "cpus", 0, "virtual CPUs — container, utm, libvirt (default: utm 6, libvirt 4, container its own configured default)")
 	cmd.Flags().StringVar(&disk, "disk", "", "VM disk size for utm/libvirt, e.g. 80g (default 80g; ignored by container)")
 	cmd.Flags().StringVar(&pubkeyPath, "pubkey", "", "public key to authorize (default ~/.ssh/id_ed25519.pub, then id_rsa.pub)")
 	return cmd
