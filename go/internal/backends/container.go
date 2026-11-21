@@ -151,7 +151,7 @@ func (container) Deletable() bool                       { return true }
 // Containerfile header). Only the Apple `container` VM is supported;
 // --image overrides it, e.g. for a locally built tag.
 func DefaultContainerImage() string {
-	return "ghcr.io/mutms/mpd-virt-container-apple:13.7.1" // darwin/Apple `container`
+	return "ghcr.io/mutms/mpd-virt-container-apple:13.8.0" // darwin/Apple `container`
 }
 
 // containerMinVersion is the oldest `container` release create accepts. One
