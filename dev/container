@@ -11,7 +11,10 @@
 #   run/create: --network NAME,k=v -> NAME:k=v (default -> podman),
 #     --read-only-path NONE -> writable /proc/sys/net (this container's
 #     netns only; the rest of /proc/sys stays read-only), plus what every
-#     Apple container (a VM) has: /dev/net/tun and hostname = --name
+#     Apple container (a VM) has: /dev/net/tun, hostname = --name, and
+#     /var/lib/containers on a real filesystem (an anonymous volume,
+#     removed by delete) so podman runs inside, and its own /etc/hosts
+#     (podman's bind mount cannot be replaced by rename)
 #   network create: --subnet x.y.z.0/24 keeps .254 out of the allocator;
 #     --internal gets a default route via .1 (the host), as on vmnet
 # Everything else passes through to podman.
@@ -55,7 +58,9 @@ translate_run() {
         --hostname=*) hostname=${a#--hostname=}; out+=("$a") ;;
         -*) out+=("$a") ;;
         *)
-            out+=(--device /dev/net/tun)
+            # Apple containers are VMs with an ext4 disk; podman's overlay
+            # rootfs cannot hold a nested podman's overlay storage.
+            out+=(--device /dev/net/tun --volume /var/lib/containers --no-hosts)
             [ -n "$name" ] && [ -z "$hostname" ] && out+=(--hostname "$name")
             out+=("$a" "$@")
             return
@@ -149,7 +154,7 @@ inspect)
     apple_inspect "$@"
     ;;
 delete | rm)
-    if has_force "$@"; then pm rm --time 0 "$@"; else pm rm "$@"; fi
+    if has_force "$@"; then pm rm --volumes --time 0 "$@"; else pm rm --volumes "$@"; fi
     ;;
 run | create)
     translate_run "$@"
