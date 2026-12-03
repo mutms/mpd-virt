@@ -27,6 +27,21 @@ ca=$HOME/.mpd-virt/conf/caroot/rootCA.pem
 if [ -f "$ca" ]; then
     sudo install -m 0644 "$ca" /usr/local/share/ca-certificates/mpd-virt-root.crt
     sudo update-ca-certificates >/dev/null
+
+    # Chromium reads its own NSS store, not the system one; replace any
+    # earlier root under the same nickname.
+    nss=sql:$HOME/.pki/nssdb
+    mkdir -p "$HOME/.pki/nssdb"
+    certutil -d "$nss" -L >/dev/null 2>&1 || certutil -d "$nss" -N --empty-password
+    certutil -d "$nss" -D -n mpd-virt-root >/dev/null 2>&1 || true
+    certutil -d "$nss" -A -t C,, -n mpd-virt-root -i "$ca"
+
+    # Firefox installs it from a system policy on every start.
+    sudo mkdir -p /etc/firefox/policies
+    printf '{"policies":{"Certificates":{"Install":["%s"]}}}\n' \
+        /usr/local/share/ca-certificates/mpd-virt-root.crt |
+        sudo tee /etc/firefox/policies/policies.json >/dev/null
+    echo "root CA trusted: system, Chromium, Firefox (restart browsers)"
 else
     echo "no root CA yet ($ca): rerun after mpd-virt creates it"
 fi

@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -43,29 +45,8 @@ func removeCmd() *cobra.Command {
 				return nil
 			}
 
-			// Best-effort: gw may be down.
-			if err := gw.RemovePeer(cmd.Context(), id); err == nil {
-				pass("unregistered from " + gw.Name)
-			}
-			// A running container refuses delete, so stop it first. Before
-			// the registry goes, so a failure here leaves a re-runnable state.
-			if vm.GetState(cmd.Context(), id) != vm.Absent {
-				var t *host.Target
-				if e, err := registry.Load(id); err == nil {
-					tt := vmTarget(id, e.IP)
-					t = &tt
-				}
-				vm.Stop(cmd.Context(), cmd.OutOrStdout(), id, t)
-				if err := vm.Delete(cmd.Context(), cmd.OutOrStdout(), id); err != nil {
-					return err
-				}
-				pass("VM deleted")
-			}
-			if err := os.Remove(paths.KnownHosts(id)); err != nil && !os.IsNotExist(err) {
-				return fmt.Errorf("pinned host key: %w", err)
-			}
-			if err := registry.Remove(id); err != nil {
-				return fmt.Errorf("registry: %w", err)
+			if err := removeVM(cmd.Context(), cmd.OutOrStdout(), id); err != nil {
+				return err
 			}
 			pass("~/.mpd-virt/" + id.String() + "/ and the pinned host key removed (the root CA survives)")
 			fmt.Printf("\n✓ %s removed.\n", id.Name())
@@ -74,6 +55,37 @@ func removeCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&assumeYes, "yes", false, "skip the typed confirmation")
 	return cmd
+}
+
+// removeVM unregisters a VM from gw, stops and deletes its container, and
+// removes its pinned host key and registry dir. Shared by remove and
+// uninstall.
+func removeVM(ctx context.Context, out io.Writer, id vmid.ID) error {
+	// Best-effort: gw may be down.
+	if err := gw.RemovePeer(ctx, id); err == nil {
+		pass("unregistered from " + gw.Name)
+	}
+	// A running container refuses delete, so stop it first. Before
+	// the registry goes, so a failure here leaves a re-runnable state.
+	if vm.GetState(ctx, id) != vm.Absent {
+		var t *host.Target
+		if e, err := registry.Load(id); err == nil {
+			tt := vmTarget(id, e.IP)
+			t = &tt
+		}
+		vm.Stop(ctx, out, id, t)
+		if err := vm.Delete(ctx, out, id); err != nil {
+			return err
+		}
+		pass("VM deleted")
+	}
+	if err := os.Remove(paths.KnownHosts(id)); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("pinned host key: %w", err)
+	}
+	if err := registry.Remove(id); err != nil {
+		return fmt.Errorf("registry: %w", err)
+	}
+	return nil
 }
 
 // confirmWord makes the operator type an exact word (the VM name for

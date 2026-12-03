@@ -9,84 +9,80 @@ import (
 	"github.com/mutms/mpd-virt/go/internal/paths"
 	"github.com/mutms/mpd-virt/go/internal/registry"
 	"github.com/mutms/mpd-virt/go/internal/sshconfig"
-	"github.com/mutms/mpd-virt/go/internal/vm"
 	"github.com/spf13/cobra"
 )
 
-// uninstallCmd removes mpd-virt from this Mac: it stops every VM (keeping its
-// container) and wipes mpd-virt's host state (~/.mpd-virt and the ssh-config
-// block). Two things are KEPT: the root CA, so a later install reuses the
-// trust anchor instead of one to trust again, and the developer's own vm.env,
-// which mpd-virt never wrote and cannot reproduce. The CA's Keychain entry is
-// reported, not removed.
+// uninstallCmd removes mpd-virt from this Mac: it deletes every VM (as
+// `remove` does) and wipes mpd-virt's own state under ~/.mpd-virt and the
+// ssh-config block. Kept: the root CA, so a later install needs no re-trust,
+// and the developer's own files (vm.env, config.json, assets/, installers/),
+// which mpd-virt never wrote and cannot reproduce. The gateway and the CA's
+// Keychain entry are reported, not removed.
+//
+// Typing "uninstall" is the only confirmation: there is no --yes.
 func uninstallCmd() *cobra.Command {
-	var assumeYes bool
-	cmd := &cobra.Command{
+	return &cobra.Command{
 		Use:   "uninstall",
-		Short: "Remove mpd-virt from this Mac: stop VMs (keep them) + wipe host state (keep the root CA + your vm.env)",
-		Long: "Stops every VM without deleting its container, then wipes mpd-virt's\n" +
-			"host state under ~/.mpd-virt/ and the ~/.ssh/config block.\n\n" +
-			"The root CA is KEPT (~/.mpd-virt/conf/caroot) so a later install\n" +
-			"reuses it with no re-trust, and so is your own vm.env — this tool\n" +
-			"never wrote it and cannot reproduce it. Keychain trust is reported\n" +
-			"as a follow-up. Requires typing 'uninstall' to confirm, or --yes.",
+		Short: "Remove mpd-virt from this Mac: DELETE every VM + wipe host state (keep the root CA and your own files)",
+		Long: "Deletes every VM (as `remove` does), then wipes mpd-virt's state under\n" +
+			"~/.mpd-virt/ and the ~/.ssh/config block.\n\n" +
+			"Kept: the root CA (~/.mpd-virt/conf/caroot), so a later install needs\n" +
+			"no re-trust, and your own vm.env, config.json, assets/ and installers/.\n" +
+			"The gateway and Keychain trust are reported as follow-ups.\n" +
+			"Requires typing 'uninstall' to confirm.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			entries, err := registry.List()
 			if err != nil {
 				return err
 			}
-			fmt.Printf("uninstall mpd-virt — stops %d VM (kept, not deleted), then wipes ~/.mpd-virt (keeping the root CA and your vm.env) and the ssh-config blocks.\n", len(entries))
-			if !assumeYes && !confirmWord("uninstall") {
+			fmt.Printf("uninstall mpd-virt — DELETES %d VM and everything in them, then wipes ~/.mpd-virt (keeping the root CA and your own files) and the ssh-config block.\n", len(entries))
+			if !confirmWord("uninstall") {
 				fmt.Println("aborted — nothing changed")
 				return nil
 			}
 
-			// 1. Stop every VM (keep them) and strip the ssh-config block.
-			//    Best-effort per VM — one failure must not strand the rest.
+			// 1. Delete every VM. One failure must not strand the rest.
+			failed := 0
 			for _, e := range entries {
-				t := vmTarget(e.ID, e.IP)
-				vm.Stop(cmd.Context(), cmd.OutOrStdout(), e.ID, &t)
+				fmt.Printf("\n▶ %s\n", e.ID.Name())
+				if err := removeVM(cmd.Context(), cmd.OutOrStdout(), e.ID); err != nil {
+					fmt.Printf("  ⚠ %s: %v\n", e.ID.Name(), err)
+					failed++
+				}
+			}
+			if failed > 0 {
+				return fmt.Errorf("%d VM could not be deleted — fix and run uninstall again", failed)
 			}
 			_ = sshconfig.Strip()
-			pass(fmt.Sprintf("stopped %d VM; ssh-config block removed", len(entries)))
+			pass(fmt.Sprintf("deleted %d VM; ssh-config block removed", len(entries)))
 
-			// 2. Wipe ~/.mpd-virt EXCEPT the root CA (conf/caroot) and
-			//    the dev's own vm.env.
+			// 2. Wipe the rest of mpd-virt's own state.
 			if err := wipeHostStateKeepingOwn(); err != nil {
 				return err
 			}
-			pass("removed " + paths.Root() + " (kept the root CA and your vm.env)")
+			pass("wiped " + paths.Root() + " (kept the root CA and your own files)")
 
-			// 3. Report what was kept and the follow-ups this tool won't do for you.
+			// 3. Follow-ups this tool won't do for you.
 			fmt.Print("\nmpd-virt host state removed. Finish up:\n")
 			if _, err := os.Stat(ca.RootCertPath()); err == nil {
-				fmt.Printf("  • Root CA kept at %s — a later install reuses this trust\n"+
-					"    anchor (no re-trust). Delete it by hand only if you want a fresh CA.\n",
+				fmt.Printf("  • Root CA kept at %s — a later install reuses it\n"+
+					"    (no re-trust). Delete it by hand only if you want a fresh CA.\n",
 					paths.CARoot())
-			} else {
-				fmt.Printf("  • No root CA on disk (none was ever generated).\n")
 			}
 			reportCATrustStore(cmd.Context())
-			fmt.Print("  • the binary:  rm ~/.local/bin/mpd-virt   (or `make uninstall`)\n\n" +
-				"The VMs are stopped, not deleted — `container delete mpd-<NNN>` each.\n")
+			fmt.Print("  • the gateway:  container delete --force mpd-gw mpd-dummy\n" +
+				"                  container volume delete mpd-gw-state\n" +
+				"                  container network delete mpdgw mpdnet\n" +
+				"  • the binary:   rm ~/.local/bin/mpd-virt   (or `make uninstall`)\n")
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&assumeYes, "yes", false, "skip the typed confirmation")
-	return cmd
 }
 
 // wipeHostStateKeepingOwn removes everything under ~/.mpd-virt except the
-// root CA directory (conf/caroot) and the dev's own vm.env.
-// Keeping caroot is what lets a later install reuse the same trust anchor;
-// keeping the env files is because mpd-virt never wrote them and cannot
-// reproduce them. A missing ~/.mpd-virt is a no-op.
-//
-// assets/ is NOT kept, and that is the older decision this one sits beside:
-// a copy of it exists on every VM that was ever started, so it survives
-// elsewhere. The env files have no such copy worth trusting — the in-VM ones
-// are overwritten by whatever these files said last.
+// root CA (conf/caroot) and the developer's own files. A missing ~/.mpd-virt
+// is a no-op.
 func wipeHostStateKeepingOwn() error {
 	root := paths.Root()
 	top, err := os.ReadDir(root)
@@ -98,11 +94,14 @@ func wipeHostStateKeepingOwn() error {
 	}
 	confName := filepath.Base(paths.Conf()) // "conf"
 	caName := filepath.Base(paths.CARoot()) // "caroot"
-	keepEnv := map[string]bool{
-		filepath.Base(paths.VMEnv()): true, // "vm.env"
+	keep := map[string]bool{
+		filepath.Base(paths.VMEnv()):      true, // vm.env
+		filepath.Base(paths.Config()):     true, // config.json
+		filepath.Base(paths.Assets()):     true, // assets/
+		filepath.Base(paths.Installers()): true, // installers/
 	}
 	for _, e := range top {
-		if keepEnv[e.Name()] {
+		if keep[e.Name()] {
 			continue
 		}
 		if e.Name() == confName {

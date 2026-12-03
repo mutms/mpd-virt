@@ -91,7 +91,7 @@ rewrites dnsmasq's per-zone servers.
 | `remove <NNN>` | `--yes` | `gw peer remove`, stops and deletes the container, deletes `~/.mpd-virt/<NNN>/` and the VM's pinned host key. Keeps the root CA. |
 | `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe. Green when up and registered with gw. |
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
-| `uninstall` | `--yes` | Stops every VM (kept), wipes `~/.mpd-virt` except the root CA and `vm.env`, strips the ssh-config block, lists the follow-ups. |
+| `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does, wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `assets/`, `installers/`), strips the ssh-config block, lists the follow-ups (gateway, Keychain, binary). |
 
 After `create`, the Mac trusts the root CA once:
 `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/.mpd-virt/conf/caroot/rootCA.pem`
@@ -153,7 +153,7 @@ the VM with lives outside the block and is never touched.
 ├── config.json                  OPTIONAL: {"oci_mirror_location": "host:port"}
 ├── assets/                      OPTIONAL: your tools and dotfiles (vm/bin, vm/home)
 ├── installers/arm64/            OPTIONAL: large payloads (IDE backends)
-├── vm.env                       OPTIONAL: your env for the VM's shells — survives uninstall
+├── vm.env                       OPTIONAL: your env for the VM's shells
 ├── known_hosts/mpd-<NNN>        a VM's pinned host key, removed by `remove`
 └── <NNN>/                       removed by `remove`
     ├── vm.json                  registry record
@@ -206,7 +206,8 @@ podman, to develop mpd-virt and gw without a Mac:
   `inspect`/`ls` JSON, networks) to `sudo podman`. The Go code has no Linux
   variant.
 - `dev/podman-configure.sh` — the Mac's route, split DNS
-  (systemd-resolved) and CA trust, with `sudo`; `gateway/bin/start.sh` runs
+  (systemd-resolved) and CA trust (system, Chromium's NSS store, a Firefox
+  policy), with `sudo`; `gateway/bin/start.sh` runs
   it. Rerun after the first `create` (the root CA is new then).
 - Pass lower `--memory`/`--cpus` to `create`.
 
@@ -239,6 +240,7 @@ podman, to develop mpd-virt and gw without a Mac:
 - `container/README.md` — the VM image
 - `docs/plan.md`, `docs/redesign.md` — the working plan and the Mac test
   runbook for the Apple-container redesign
+- `docs/panel.md` — the web panel plan (`https://www.mpd.test/`, not built yet)
 
 ## Validation
 
