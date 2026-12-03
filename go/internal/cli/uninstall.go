@@ -78,9 +78,7 @@ func uninstallCmd() *cobra.Command {
 					paths.CARoot())
 			}
 			reportCATrustStore(cmd.Context())
-			fmt.Print("  • the images:  container image delete localhost/mpd-gw localhost/mpd-vm\n" +
-				"                 then `container image prune` frees the rest — every unused\n" +
-				"                 image on this Mac, not only mpd-virt's\n" +
+			fmt.Print("  • disk space:  container image prune\n" +
 				"  • the binary:  rm ~/.local/bin/mpd-virt   (or `make uninstall`)\n")
 			return nil
 		},
