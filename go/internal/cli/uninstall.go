@@ -78,6 +78,9 @@ func uninstallCmd() *cobra.Command {
 					paths.CARoot())
 			}
 			reportCATrustStore(cmd.Context())
+			if _, err := os.Stat("/etc/resolver/mpd.test"); err == nil {
+				fmt.Print("  • DNS:         sudo rm /etc/resolver/mpd.test\n")
+			}
 			fmt.Print("  • disk space:  container image prune\n" +
 				"  • the binary:  rm ~/.local/bin/mpd-virt   (or `make uninstall`)\n")
 			return nil

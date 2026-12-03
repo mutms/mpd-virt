@@ -91,7 +91,7 @@ rewrites dnsmasq's per-zone servers.
 | `remove <NNN>` | `--yes` | `gw peer remove`, stops and deletes the container, deletes `~/.mpd-virt/<NNN>/` and the VM's pinned host key. Keeps the root CA. |
 | `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe. Green when up and registered with gw. |
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
-| `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does and the gateway (`mpd-gw`, `mpd-dummy`, `mpd-gw-state`, the networks; images stay), wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `assets/`, `installers/`), strips the ssh-config block, lists the follow-ups (Keychain, `container image prune`, binary). |
+| `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does and the gateway (`mpd-gw`, `mpd-dummy`, `mpd-gw-state`, the networks; images stay), wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `assets/`, `installers/`), strips the ssh-config block, lists the follow-ups (Keychain, `/etc/resolver/mpd.test`, `container image prune`, binary). |
 
 After `create`, the Mac trusts the root CA once:
 `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/.mpd-virt/conf/caroot/rootCA.pem`
