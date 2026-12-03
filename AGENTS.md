@@ -99,6 +99,7 @@ NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 | `remove <NNN>` | `--yes` | `gw peer remove`, stops and deletes the container, deletes `~/.mpd-virt/<NNN>/` and the VM's pinned host key. Keeps the root CA. |
 | `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe. Green when up and registered with gw. |
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
+| `cert <name>…` | — | A certificate for a LAN server (names under `mpd.test`, outside VM zones) from the root CA: `~/.mpd-virt/certs/<name>.pem` and `<name>-key.pem`. A new key every run; installing it is yours. |
 | `gw <command…>` | — | Runs `gw <command…>` in `mpd-gw`, e.g. `mpd-virt gw server add git.mpd.test 10.1.10.101`, `gw server list`, `gw peer list`. |
 | `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does and the gateway (`mpd-gw`, `mpd-dummy`, `mpd-gw-state`, the networks; images stay), wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `assets/`, `installers/`), strips the ssh-config block, lists the follow-ups (Keychain, `/etc/resolver/mpd.test`, `container image prune`, binary). |
 
@@ -163,6 +164,7 @@ the VM with lives outside the block and is never touched.
 ├── assets/                      OPTIONAL: your tools and dotfiles (vm/bin, vm/home)
 ├── installers/arm64/            OPTIONAL: large payloads (IDE backends)
 ├── vm.env                       OPTIONAL: your env for the VM's shells
+├── certs/<name>.pem, -key.pem   LAN server certificates from `mpd-virt cert`
 ├── known_hosts/mpd-<NNN>        a VM's pinned host key, removed by `remove`
 └── <NNN>/                       removed by `remove`
     ├── vm.json                  registry record

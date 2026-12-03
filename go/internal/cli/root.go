@@ -30,6 +30,7 @@ func Root(version string) *cobra.Command {
 	root.AddCommand(listCmd())
 	root.AddCommand(updateCmd())
 	root.AddCommand(caCmd())
+	root.AddCommand(certCmd())
 	root.AddCommand(gwCmd())
 	root.AddCommand(uninstallCmd())
 	return root

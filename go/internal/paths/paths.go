@@ -47,6 +47,11 @@ func Assets() string { return filepath.Join(Root(), "assets") }
 // silicon VMs). Separate from Assets: an IDE backend is gigabytes.
 func Installers() string { return filepath.Join(Root(), "installers") }
 
+// Certs is ~/.mpd-virt/certs — leaf certificates `mpd-virt cert` issues for
+// machines outside the VMs, <name>.pem and <name>-key.pem. Owner-only like
+// the rest of the tree.
+func Certs() string { return filepath.Join(Root(), "certs") }
+
 // InstallersFor is the directory pushed to a VM of the given architecture.
 func InstallersFor(arch string) string { return filepath.Join(Installers(), arch) }
 

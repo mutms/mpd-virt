@@ -23,3 +23,5 @@ fresh VM.
   after start via `container exec`, so one image serves every VM. `/opt/mpd`
   is root-owned in the image; create hands it to the dev user.
 - No ssh host keys in the image: each VM generates its own on first boot.
+- `/dev/shm` is remounted at half the VM's memory by an fstab line; the
+  runtime mounts it at 64M.

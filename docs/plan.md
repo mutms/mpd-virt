@@ -58,10 +58,9 @@ it).
 
 - `mpd-virt gw <command…>` (done): runs gw in `mpd-gw`, e.g.
   `mpd-virt gw server add git.mpd.test 10.1.10.101`.
-- `mpd-virt cert <name>…` (planned): a leaf certificate for names under
-  `mpd.test` from the root CA (which stays on the Mac), written as
-  `cert.pem` + `key.pem` to the current directory. Stateless; `ca.IssueLeaf`
-  does the work. No IP SANs: the root excludes them.
+- `mpd-virt cert <name>…` (done): a leaf certificate for names under
+  `mpd.test` outside VM zones, from the root CA (which stays on the Mac),
+  written to `~/.mpd-virt/certs/`. No IP SANs: the root excludes them.
 
 ## VMs
 

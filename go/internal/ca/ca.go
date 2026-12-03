@@ -173,9 +173,8 @@ Make a new one: delete %s, and remove "%s" from the System Keychain`,
 
 // IssueLeaf issues a server-auth leaf for sans (DNS names only), signed
 // directly by the root CA on this Mac and written to certPath/keyPath. The
-// first SAN becomes the CN. For names served outside the VMs — the planned
-// web panel (www.mpd.test, docs/panel.md), a LAN server named with
-// `gw server add`. No caller yet. The signing key already lives here, so a per-host intermediate would only
+// first SAN becomes the CN. For names served outside the VMs: a LAN server
+// named with `gw server add` (`mpd-virt cert`), later the web panel. The signing key already lives here, so a per-host intermediate would only
 // add a chain hop and another file to install without protecting anything.
 //
 // DNS SANs only, deliberately: the root name-constrains dNSName to mpd.test,
