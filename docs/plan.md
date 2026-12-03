@@ -29,7 +29,7 @@ copied in), like mdl-demo:
 
 - `gateway/bin/start.sh`: builds image `mpd-gw` if missing (`--rebuild` to
   force), creates `mpdgw`, `mpdnet` and volume `mpd-gw-state` if missing,
-  runs container `mpd-gw`, prints the host commands.
+  runs `mpd-dummy` and `mpd-gw`, prints the host commands.
 - `gateway/container/`: multi-stage Containerfile (pinned upstream Go) and
   `gw-init`, which applies `.254`, sysctls, nftables, wireguard-go (key on
   the volume) and dnsmasq on every start, then execs `gw`.
@@ -39,11 +39,23 @@ copied in), like mdl-demo:
   volume; gw puts it on wg0 (allowed-ips `10.162.0.NNN/32` +
   `10.163.NNN.0/24`, no endpoint), routes the subnet into wg0 and forwards
   `NNN.mpd.test` to the VM's dnsmasq at `10.163.NNN.1`. Re-applied on start.
-- After a gw restart a VM's tunnel recovers by itself within ~20 s (rehandshake).
+- After a gw restart gw has no sessions and no VM endpoints; an idle VM
+  re-handshakes only at its 2-minute rekey. `mpd-virt start` on a running
+  VM restarts its tunnel unit (`container exec`), which handshakes at once.
+- A network's bridge exists only while a container is on it, and the Mac's
+  `10.163.0.0/16` route goes with the bridge. `start.sh` keeps `mpd-dummy`
+  (`debian:trixie` running `sleep`) on mpdgw, so the route survives gw
+  restarts. `start.sh` prints the host commands on macOS (no sudo in
+  scripts); on Linux it runs `dev/podman-configure.sh`, which uses sudo.
 
 The developer starts the gateway first. mpd-virt lists running containers
 and stops with a pointer to `start.sh` if `mpd-gw` is not among them; it
 never builds, starts or configures the gateway itself.
+
+## VMs
+
+`mpd-virt create` defaults: `--memory 12g --cpus 8` (macOS). Linux tests
+pass lower values (`--memory 2g --cpus 2`).
 
 ## Images
 
@@ -93,8 +105,3 @@ Findings that shape the code:
   everything on every start. Interface lookup by subnet takes the first
   match (`.254` adds a second).
 - VMs on mpdnet reach the Mac (`.1`) but not mpdgw `.254`.
-
-## Open
-
-- Mac: does `route add 10.163.0.0/16 10.162.1.254` survive a gw restart?
-  On podman the mpdgw bridge goes away with gw, taking the route with it.

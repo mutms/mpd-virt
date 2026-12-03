@@ -25,8 +25,9 @@ ip addr replace 10.162.1.254/24 dev "$gwif"
 ip route change $mpdgw dev "$gwif" src 10.162.1.254
 ip addr replace 10.162.2.254/24 dev "$netif"
 ip route change $mpdnet dev "$netif" src 10.162.2.254
-# One default route, via mpdgw; podman adds one for every network.
-ip route del default dev "$netif" 2>/dev/null || true
+# Egress always via mpdgw. podman also adds a default route via mpdnet;
+# outrank it rather than delete it (podman's teardown expects it).
+ip route replace default via 10.162.1.1 dev "$gwif" metric 50
 
 nft -f - <<EOF
 flush ruleset

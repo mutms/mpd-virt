@@ -295,11 +295,76 @@ container exec gw ip -br addr
 container exec gw ip route
 ```
 
+## 11. Real gateway: start, test VM, restart
+
+```sh
+cd ~/Developer/mpd-virt && git pull
+container delete --force gw c1 c2 mpd-gw mpd-dummy mpd-101
+container network delete mpdtest gwtest mpdgw mpdnet
+container volume delete mpd-gw-state
+sudo route -n delete -net 10.163.0.0/16
+gateway/bin/start.sh --rebuild
+sleep 3
+container logs mpd-gw
+container exec mpd-gw ip -br addr
+container exec mpd-gw ip route
+container exec mpd-gw nft list ruleset
+container exec mpd-gw wg show
+curl -s -m3 http://10.162.1.254/
+dig @10.162.1.254 speed.cloudflare.com +short
+```
+
+Test VM:
+
+```sh
+container run -d --name mpd-101 --cap-add NET_ADMIN --cap-add NET_RAW --read-only-path NONE --network mpdnet,mac=02:00:00:00:10:01,mtu=1500 nettest sleep infinity
+container exec mpd-101 sh -c 'umask 077; wg genkey > /tmp/k; ip link add br0 type bridge; ip addr add 10.163.101.1/24 dev br0; ip addr add 10.163.101.10/32 dev br0; ip link set br0 up'
+container exec mpd-gw gw peer add 101 "$(container exec mpd-101 sh -c 'wg pubkey < /tmp/k')"
+container exec mpd-gw gw pubkey | container exec -i mpd-101 sh -c 'cat > /tmp/peer'
+container exec -d mpd-101 wireguard-go -f wg0
+sleep 1
+container exec mpd-101 sh -c 'wg set wg0 private-key /tmp/k peer $(cat /tmp/peer) endpoint 10.162.2.254:51820 allowed-ips 0.0.0.0/0 persistent-keepalive 25 && ip addr add 10.162.0.101/24 dev wg0 && ip link set wg0 mtu 1420 up && ip route replace default dev wg0 && echo nameserver 10.162.0.1 > /etc/resolv.conf'
+container exec -d mpd-101 dnsmasq -k --listen-address=10.163.101.1 --bind-dynamic --no-resolv --no-hosts --address=/101.mpd.test/10.163.101.10
+container exec -d mpd-101 socat TCP-LISTEN:80,bind=10.163.101.10,fork,reuseaddr SYSTEM:'echo HTTP/1.0 200 OK; echo; echo vm101-project'
+sleep 3
+container exec mpd-gw gw peer list
+container exec mpd-gw wg show
+container exec mpd-101 curl -m5 -sI https://1.1.1.1
+container exec mpd-101 curl -m3 -s http://10.162.1.254/
+dig @10.162.1.254 site.101.mpd.test +short
+sudo route -n add -net 10.163.0.0/16 10.162.1.254
+curl -s -m5 http://10.163.101.10/
+```
+
+Restart:
+
+```sh
+ifconfig -l
+netstat -rn -f inet | grep 10.16
+container stop mpd-gw
+ifconfig -l
+netstat -rn -f inet | grep 10.16
+gateway/bin/start.sh
+sleep 3
+ifconfig -l
+netstat -rn -f inet | grep 10.16
+route -n get 10.163.101.10
+container exec mpd-gw gw peer list
+curl -s -m3 http://10.162.1.254/
+sleep 25
+container exec mpd-gw wg show
+container exec mpd-101 curl -m5 -sI https://1.1.1.1
+dig @10.162.1.254 site.101.mpd.test +short
+curl -s -m5 http://10.163.101.10/
+```
+
 ## Cleanup
 
 ```sh
-container delete --force gw c1 c2
+container delete --force gw c1 c2 mpd-gw mpd-dummy mpd-101
 container network delete mpdtest gwtest mpdgw mpdnet
+container volume delete mpd-gw-state
+sudo route -n delete -net 10.163.0.0/16
 ```
 
 ## Results
@@ -335,4 +400,10 @@ container network delete mpdtest gwtest mpdgw mpdnet
 | Layout: Mac dig @10.162.1.254 | Works: probe.101.mpd.test and external names |
 | Layout: Mac route 10.163.0.0/16 → project | Works: route via 10.162.1.254 on bridge101 (no prior 10.163 routes); Mac curl reaches c1's 10.163.101.10:8080 through gw + wg0 |
 | Layout: interface order after gw restart | Stable: eth0 = mpdgw, eth1 = mpdnet, default via 10.162.1.1. Primary v4 changed again (.4/.6); .254, sysctls (IPv6 back) and nft lost — entrypoint must reapply |
+| Gateway: start.sh build + run on Apple | Works: image tagged docker.io/library/mpd-gw:latest, networks + volume + mpd-gw created, gw serves on 10.162.1.254:80 |
+| Gateway: gw-init (.254, one default route, nft, wg, dnsmasq) | Works: eth0 = mpdgw, eth1 = mpdnet, single default via 10.162.1.1, ruleset loaded, wg0 listening 51820, Mac dig @10.162.1.254 resolves. wireguard-go prints its "kernel has WireGuard" banner anyway (cosmetic) |
+| Gateway: test VM tunnel, egress, blocked to 10.162.1.254 | Works: `gw peer add` + `gw pubkey`, handshake (gw learns endpoint from the VM), egress https, 10.162.1.254 blocked. Apple kernel has no `dummy` link type; `bridge` works |
+| Gateway: Mac dig + curl to 10.163.101.10 | Works: site.101.mpd.test forwarded by gw to the VM's dnsmasq; Mac route → gw → wg0 → VM http |
+| Gateway restart: bridge + Mac route survive | Run 1 (no mpd-dummy) — no: bridge101 (mpdgw, gw is its only member) disappears with gw and the 10.163/16 route goes with it; on start the bridge returns under the same name, without the route. Same as podman. bridge102 (mpdnet) stays while the VM is on it |
+| Gateway restart: peers, tunnel, DNS recover | Peer re-applied from the volume. 25 s after start: no handshake yet, VM egress failed; gw dig site.101.mpd.test answered right after. Recovery check pending |
 | Stability | Global IPv6 fd00:a1:21x::ff:fe00:21xx (MAC-derived) does appear on custom networks, just late (RA). gw stop/start: primary v4 changes (.2→.5/.3), .254 secondaries, wg0 and all exec-applied config lost; link-local stable. gw config must be applied by gw's own entrypoint on every start. `container start` takes one id. After `container system stop/start`: networks persist, allocator resets (gw .2/.2, c1 .3 — depends on start order). Global v6 on custom networks identical across stop/start and system restart (fixed prefix + fixed MAC), only delayed. eth0 on default has a random MAC per start |
