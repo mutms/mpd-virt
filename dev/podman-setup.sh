@@ -7,6 +7,12 @@
 # Networks are mpd-virt's job; route + DNS + CA trust: dev/podman-configure.sh.
 set -eu
 
+# The Mac runs arm64 VMs; an amd64 dev VM would test something else.
+if [ "$(dpkg --print-architecture)" != arm64 ]; then
+    echo "this needs an arm64 Debian VM, like the Mac's VMs" >&2
+    exit 1
+fi
+
 repo=$(cd "$(dirname "$0")/.." && pwd)
 sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
