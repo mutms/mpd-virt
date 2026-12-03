@@ -407,6 +407,20 @@ mpd-virt stop 101
 mpd-virt start 101
 mpd-virt list
 open https://101.mpd.test/
+```
+
+Gateway restart without `mpd-virt start` (VM reconnects on its own within ~2 min):
+
+```sh
+container stop mpd-gw
+gateway/bin/start.sh
+sleep 150
+curl -sI https://101.mpd.test/
+```
+
+Remove (separately, after the browser checks):
+
+```sh
 mpd-virt remove 101 --full --yes
 container ls -a
 ```
@@ -459,4 +473,8 @@ sudo route -n delete -net 10.163.0.0/16
 | Gateway: Mac dig + curl to 10.163.101.10 | Works: site.101.mpd.test forwarded by gw to the VM's dnsmasq; Mac route → gw → wg0 → VM http |
 | Gateway restart: bridge + Mac route survive | Run 1 (no mpd-dummy) — no: bridge101 (mpdgw, gw is its only member) disappears with gw and the 10.163/16 route goes with it; on start the bridge returns under the same name, without the route. Same as podman. bridge102 (mpdnet) stays while the VM is on it |
 | Gateway restart: peers, tunnel, DNS recover | Peer re-applied from the volume. 25 s after start: no handshake yet, VM egress failed; gw dig site.101.mpd.test answered right after. Recovery check pending |
+| mpd-virt on old v0.1 state | Works after `make install`: old registry dir cleared by create, image names `localhost/mpd-gw` and `localhost/mpd-vm` kept as given (no docker.io expansion) |
+| mpd-virt create + start | Works: VM on mpdnet registered with mpd-gw, DNS through the tunnel, new root CA trusted in the Keychain, exttests over https + http, `https://101.mpd.test/` in browsers |
+| mpd-virt after gw restart, stop/start | Works: start after gw restart re-registers + restarts the tunnel; stop/start brings the VM back on a new address (registry updated); DNS, https and the browser work after both; Mac route survives gw restart (mpd-dummy) |
+| gw restart without mpd-virt start | Works: VM reconnects on its own; https 200 within 150 s |
 | Stability | Global IPv6 fd00:a1:21x::ff:fe00:21xx (MAC-derived) does appear on custom networks, just late (RA). gw stop/start: primary v4 changes (.2→.5/.3), .254 secondaries, wg0 and all exec-applied config lost; link-local stable. gw config must be applied by gw's own entrypoint on every start. `container start` takes one id. After `container system stop/start`: networks persist, allocator resets (gw .2/.2, c1 .3 — depends on start order). Global v6 on custom networks identical across stop/start and system restart (fixed prefix + fixed MAC), only delayed. eth0 on default has a random MAC per start |

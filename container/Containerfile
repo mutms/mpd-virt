@@ -56,6 +56,15 @@ RUN set -eux; \
       'ExecStartPre=/usr/sbin/sshd -t' \
       > /etc/systemd/system/ssh.service.d/10-hostkeys.conf
 
+# Apple's runtime brings eth0 up without MULTICAST, so avahi cannot announce
+# mpd-<NNN>.local, the name the Mac reaches the VM by.
+RUN set -eux; \
+    mkdir -p /etc/systemd/system/avahi-daemon.service.d; \
+    printf '%s\n' \
+      '[Service]' \
+      'ExecStartPre=/usr/sbin/ip link set eth0 multicast on' \
+      > /etc/systemd/system/avahi-daemon.service.d/10-multicast.conf
+
 # OCI images carry no /etc/hosts (the build leaves an empty root-only
 # placeholder); mpd keeps its DNS records there, so ship a real one.
 COPY --chmod=644 hosts /etc/hosts
