@@ -34,7 +34,7 @@ VMs sit on `mpdnet`, an internal network: no route out but through
 - gw itself accepts WireGuard on `mpdnet`, DNS from tunnels, and DNS + HTTP
   from the Mac only.
 
-Inside each VM, mpd's firewall restricts `eth0` to ssh from the Mac,
+Inside each VM, mpd's firewall restricts the VM's link to ssh from the Mac,
 WireGuard to gw and mDNS. That rule lives in the VM, so a VM with root can
 lift it; what then remains between it and the Mac's own `mpdnet` address
 (`.1`) is the macOS Application Firewall — keep it on, and keep Mac

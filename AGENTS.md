@@ -48,7 +48,7 @@ deliberately does not resolve.
   on both networks, finding each interface by subnet, not name.
 - VMs have no way out but the tunnel: `wg0` dials `10.162.2.254:51820`
   (keepalive 25) and routes everything through it; DNS is gw's dnsmasq at
-  `10.162.0.1`. Their own firewall (mpd) limits `eth0` to ssh from the Mac,
+  `10.162.0.1`. Their own firewall (mpd) limits their link to ssh from the Mac,
   WireGuard to gw and mDNS.
 - The Mac reaches project URLs through gw: a route `10.163.0.0/16 via
   10.162.1.254` and `/etc/resolver/mpd.test` → `10.162.1.254`. gw's dnsmasq
