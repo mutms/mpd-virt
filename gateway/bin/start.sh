@@ -8,9 +8,9 @@ cd "$(dirname "$0")/.."
 rebuild=""
 [ "${1:-}" = --rebuild ] && rebuild=1
 
-if [ -n "$rebuild" ] || ! container image inspect mpd-gw >/dev/null 2>&1; then
+if [ -n "$rebuild" ] || ! container image inspect localhost/mpd-gw >/dev/null 2>&1; then
     version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
-    container build -t mpd-gw --build-arg VERSION="$version" -f container/Containerfile .
+    container build -t localhost/mpd-gw --build-arg VERSION="$version" -f container/Containerfile .
 fi
 
 container network inspect mpdgw >/dev/null 2>&1 ||
@@ -37,7 +37,7 @@ else
         --network mpdgw,mac=02:00:00:00:21:01,mtu=1500 \
         --network mpdnet,mac=02:00:00:00:21:00,mtu=1500 \
         --mount type=volume,source=mpd-gw-state,target=/var/lib/gw \
-        mpd-gw
+        localhost/mpd-gw
 fi
 
 if [ "$(uname)" = Darwin ]; then

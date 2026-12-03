@@ -192,10 +192,11 @@ func (container) Notes(context.Context, vmid.ID) string { return "" }
 func (container) Managed() bool                         { return true }
 func (container) Deletable() bool                       { return true }
 
-// DefaultContainerImage is the base image `create --backend=container` runs:
-// built locally by container/bin/build.sh, nothing is pulled.
+// DefaultContainerImage is the image `create` runs, built locally by
+// container/bin/build.sh; nothing is pulled. The localhost/ prefix keeps
+// Apple's CLI from expanding a bare name to a Docker Hub reference.
 func DefaultContainerImage() string {
-	return "mpd-vm"
+	return "localhost/mpd-vm"
 }
 
 // containerMinVersion is the oldest `container` release create accepts. One

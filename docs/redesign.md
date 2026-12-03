@@ -373,8 +373,10 @@ mpd-virt list
 container delete --force gw c1 c2 mpd-gw mpd-dummy mpd-101
 container network delete mpdtest gwtest mpdgw mpdnet
 container volume delete mpd-gw-state
+container image delete mpd-gw mpd-vm
 sudo route -n delete -net 10.163.0.0/16
 gateway/bin/start.sh --rebuild
+container image list
 sudo route -n add -net 10.163.0.0/16 10.162.1.254
 cat /etc/resolver/mpd.test
 container/bin/build.sh

@@ -20,4 +20,4 @@ else
 fi
 
 version=$(git -C "$ctx/mpd" describe --tags --always --dirty 2>/dev/null || echo dev)
-container build -t mpd-vm --build-arg VERSION="$version" -f "$ctx/Containerfile" "$ctx"
+container build -t localhost/mpd-vm --build-arg VERSION="$version" -f "$ctx/Containerfile" "$ctx"
