@@ -99,3 +99,35 @@ func CheckKey(s string) error {
 	}
 	return nil
 }
+
+// What gateway/bin/start.sh creates besides mpd-gw: the container that keeps
+// the mpdgw bridge alive, gw's state volume, and the networks.
+var (
+	extraContainers = []string{"mpd-dummy"}
+	volumes         = []string{"mpd-gw-state"}
+	networks        = []string{"mpdgw", Network}
+)
+
+// Delete removes the gateway: its containers, then its volume (WireGuard key
+// and peers) and networks. Best-effort, each step reported; the images stay,
+// so start.sh brings it back without a rebuild. Call it only once no VM is
+// left on mpdnet.
+func Delete(ctx context.Context) {
+	steps := [][]string{
+		append([]string{"delete", "--force", Name}, extraContainers...),
+		append([]string{"volume", "delete"}, volumes...),
+		append([]string{"network", "delete"}, networks...),
+	}
+	for _, args := range steps {
+		label := "container " + strings.Join(args, " ")
+		r, err := exec.Capture(ctx, exec.Cmd{Name: "container", Args: args})
+		switch {
+		case err != nil:
+			fmt.Printf("  ⚠ %s: %v\n", label, err)
+		case r.Failed():
+			fmt.Printf("  ⚠ %s: %s\n", label, strings.TrimSpace(r.Stderr+r.Stdout))
+		default:
+			fmt.Printf("  ✓ %s\n", label)
+		}
+	}
+}

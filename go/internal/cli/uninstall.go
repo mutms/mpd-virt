@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/mutms/mpd-virt/go/internal/ca"
+	"github.com/mutms/mpd-virt/go/internal/gw"
 	"github.com/mutms/mpd-virt/go/internal/paths"
 	"github.com/mutms/mpd-virt/go/internal/registry"
 	"github.com/mutms/mpd-virt/go/internal/sshconfig"
@@ -14,21 +15,23 @@ import (
 
 // uninstallCmd removes mpd-virt from this Mac: it deletes every VM (as
 // `remove` does) and wipes mpd-virt's own state under ~/.mpd-virt and the
-// ssh-config block. Kept: the root CA, so a later install needs no re-trust,
+// ssh-config block, and deletes the gateway (mpd-gw, mpd-dummy, their volume
+// and networks; the images stay). Kept: the root CA, so a later install needs no re-trust,
 // and the developer's own files (vm.env, config.json, assets/, installers/),
-// which mpd-virt never wrote and cannot reproduce. The gateway and the CA's
-// Keychain entry are reported, not removed.
+// which mpd-virt never wrote and cannot reproduce. The CA's Keychain entry
+// is reported, not removed.
 //
 // Typing "uninstall" is the only confirmation: there is no --yes.
 func uninstallCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "uninstall",
-		Short: "Remove mpd-virt from this Mac: DELETE every VM + wipe host state (keep the root CA and your own files)",
-		Long: "Deletes every VM (as `remove` does), then wipes mpd-virt's state under\n" +
-			"~/.mpd-virt/ and the ~/.ssh/config block.\n\n" +
+		Short: "Remove mpd-virt from this Mac: DELETE every VM and the gateway + wipe host state (keep the root CA and your own files)",
+		Long: "Deletes every VM (as `remove` does) and the gateway (mpd-gw,\n" +
+			"mpd-dummy, their volume and networks; images stay), then wipes\n" +
+			"mpd-virt's state under ~/.mpd-virt/ and the ~/.ssh/config block.\n\n" +
 			"Kept: the root CA (~/.mpd-virt/conf/caroot), so a later install needs\n" +
 			"no re-trust, and your own vm.env, config.json, assets/ and installers/.\n" +
-			"The gateway and Keychain trust are reported as follow-ups.\n" +
+			"Keychain trust is reported as a follow-up.\n" +
 			"Requires typing 'uninstall' to confirm.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -36,7 +39,7 @@ func uninstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("uninstall mpd-virt — DELETES %d VM and everything in them, then wipes ~/.mpd-virt (keeping the root CA and your own files) and the ssh-config block.\n", len(entries))
+			fmt.Printf("uninstall mpd-virt — DELETES %d VM and everything in them and the gateway, then wipes ~/.mpd-virt (keeping the root CA and your own files) and the ssh-config block.\n", len(entries))
 			if !confirmWord("uninstall") {
 				fmt.Println("aborted — nothing changed")
 				return nil
@@ -57,13 +60,17 @@ func uninstallCmd() *cobra.Command {
 			_ = sshconfig.Strip()
 			pass(fmt.Sprintf("deleted %d VM; ssh-config block removed", len(entries)))
 
-			// 2. Wipe the rest of mpd-virt's own state.
+			// 2. The gateway, now that no VM is left on its networks.
+			fmt.Printf("\n▶ %s\n", gw.Name)
+			gw.Delete(cmd.Context())
+
+			// 3. Wipe the rest of mpd-virt's own state.
 			if err := wipeHostStateKeepingOwn(); err != nil {
 				return err
 			}
 			pass("wiped " + paths.Root() + " (kept the root CA and your own files)")
 
-			// 3. Follow-ups this tool won't do for you.
+			// 4. Follow-ups this tool won't do for you.
 			fmt.Print("\nmpd-virt host state removed. Finish up:\n")
 			if _, err := os.Stat(ca.RootCertPath()); err == nil {
 				fmt.Printf("  • Root CA kept at %s — a later install reuses it\n"+
@@ -71,10 +78,10 @@ func uninstallCmd() *cobra.Command {
 					paths.CARoot())
 			}
 			reportCATrustStore(cmd.Context())
-			fmt.Print("  • the gateway:  container delete --force mpd-gw mpd-dummy\n" +
-				"                  container volume delete mpd-gw-state\n" +
-				"                  container network delete mpdgw mpdnet\n" +
-				"  • the binary:   rm ~/.local/bin/mpd-virt   (or `make uninstall`)\n")
+			fmt.Print("  • the images:  container image delete localhost/mpd-gw localhost/mpd-vm\n" +
+				"                 then `container image prune` frees the rest — every unused\n" +
+				"                 image on this Mac, not only mpd-virt's\n" +
+				"  • the binary:  rm ~/.local/bin/mpd-virt   (or `make uninstall`)\n")
 			return nil
 		},
 	}
