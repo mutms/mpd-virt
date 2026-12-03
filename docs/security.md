@@ -74,7 +74,7 @@ on the Mac: `mpd-gw` from `gateway/` (Go pinned by version and SHA-256 in
 its Containerfile), `mpd-vm` from `container/` with mpd copied from the
 sibling `../mpd` checkout, or cloned from `mutms/mpd` main without one.
 `update` runs mpd's bootstrap step 20 from GitHub (`bootstrapRef` in
-`internal/cli/adopt.go`, tracking `main` while mpd is in active
+`internal/cli/setup.go`, tracking `main` while mpd is in active
 development) and `mpd --vm-upgrade`, which pulls `mutms/mpd` main.
 
 Everything under `~/.mpd-virt` is owner-only (0700/0600, re-asserted on

@@ -1,20 +1,13 @@
 // Package vmid derives everything predictable about a VM from its id NNN:
 // the hostname mpd-<NNN> and the DNS zone <NNN>.mpd.test.
 //
-// The id is a plain identifier over 100-254, not a class marker. Reachability
-// and IP resolution are uniform, so the id carries no backend meaning — which
-// platform a VM runs on is an explicit --backend value (see
-// internal/backend). The range starts at 100 on purpose: every id is exactly
-// three digits, so the very same characters appear everywhere the id does —
-// the hostname, the DNS zone, the registry directory, the third octet of the
-// VM's internal 10.163.<NNN>.0/24 subnet, the last octet of its LAN address
-// on the proxmox/utm backends, and the Proxmox VMID (which Proxmox itself
-// starts at 100). There is no padded/unpadded duality anywhere, and no
-// special ids — sandVM VMs use ordinary ids from the same range.
+// The range starts at 100 on purpose: every id is exactly three digits, so
+// the very same characters appear everywhere the id does — the hostname,
+// the DNS zone, the registry directory, the third octet of the VM's
+// 10.163.<NNN>.0/24 subnet and the last octet of its tunnel address.
 //
-// The host IP is deliberately NOT here either — it is found by name
-// (resolving mpd-<NNN>) with the last known address as a fallback, or given
-// to adopt explicitly. See internal/backend.
+// The VM's address on mpdnet is deliberately NOT here: the runtime assigns
+// it (see internal/vm).
 package vmid
 
 import (

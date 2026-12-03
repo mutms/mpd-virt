@@ -29,19 +29,8 @@ func Conf() string { return filepath.Join(Root(), "conf") }
 // CARoot is ~/.mpd-virt/conf/caroot — the root CA keypair.
 func CARoot() string { return filepath.Join(Conf(), "caroot") }
 
-// BackendsDir is ~/.mpd-virt/backends — per-backend config files. One JSON file
-// per backend that needs configuring (proxmox today); most backends need none.
-// The host-side mirror of the internal/backends code layout.
-func BackendsDir() string { return filepath.Join(Root(), "backends") }
-
-// BackendConfig is ~/.mpd-virt/backends/<name>.json — one backend's own config,
-// hand-written by the developer (the Proxmox API endpoint + token today). JSON
-// so it reviews cleanly like vm.json; not under conf/, which is for what
-// mpd-virt generates, not what you edit.
-func BackendConfig(name string) string { return filepath.Join(BackendsDir(), name+".json") }
-
-// Config is ~/.mpd-virt/config.json — mpd-virt's own host-side settings (the
-// default backend today). Hand-written by the developer, JSON so it reviews
+// Config is ~/.mpd-virt/config.json — mpd-virt's own host-side settings
+// (oci_mirror_location today). Hand-written by the developer, JSON so it reviews
 // cleanly like vm.json; at the root rather than conf/, which is for what
 // mpd-virt generates, not what you edit.
 func Config() string { return filepath.Join(Root(), "config.json") }
@@ -54,10 +43,8 @@ func Config() string { return filepath.Join(Root(), "config.json") }
 func Assets() string { return filepath.Join(Root(), "assets") }
 
 // Installers is ~/.mpd-virt/installers — large third-party payloads, in
-// per-architecture subdirectories (installers/amd64, installers/arm64).
-// Separate from Assets: only the subdirectory matching a VM's architecture
-// is pushed, and an IDE backend is gigabytes that must not reach a VM that
-// cannot run it.
+// per-architecture subdirectories; only installers/arm64 is pushed (Apple
+// silicon VMs). Separate from Assets: an IDE backend is gigabytes.
 func Installers() string { return filepath.Join(Root(), "installers") }
 
 // InstallersFor is the directory pushed to a VM of the given architecture.
@@ -72,19 +59,11 @@ func InstallersFor(arch string) string { return filepath.Join(Installers(), arch
 // to write, not identity mpd-virt generates and manages on their behalf.
 func VMEnv() string { return filepath.Join(Root(), "vm.env") }
 
-// CloudImages is ~/.mpd-virt/conf/cloud-images — the cached cloud-image
-// archive(s) the UTM (and future cloud-init) backends materialize VMs from.
-func CloudImages() string { return filepath.Join(Conf(), "cloud-images") }
-
-// UTMStaging is ~/.mpd-virt/conf/utm-staging/<name> — where a UTM VM's disk
-// + cidata seed are built before UTM imports them into its own bundle.
-func UTMStaging(name string) string { return filepath.Join(Conf(), "utm-staging", name) }
-
 // VMDir is ~/.mpd-virt/<NNN> — per-VM bookkeeping.
 func VMDir(id vmid.ID) string { return filepath.Join(Root(), id.String()) }
 
 // VMRecord is ~/.mpd-virt/<NNN>/vm.json — the VM's registry record (identity,
-// backend, address, user, and the cached backend notes), a pretty-printed
+// address, extra authorized keys), a pretty-printed
 // JSON mirror of the internal registry.Entry so it opens and reviews cleanly
 // in a Finder/editor. The one per-VM file OpenSSH must read raw is known_hosts;
 // the CA lives beside this in ca/. See the layout in AGENTS.md.
@@ -109,10 +88,10 @@ func EnsureKnownHosts(id vmid.ID) string {
 // EnsurePrivate walks ~/.mpd-virt and drops group/other permission bits
 // everywhere: directories to 0700, regular files to owner-only (keeping the
 // owner's execute bit — assets bin/ scripts carry it into the VMs). Nothing
-// under the root is meant to be readable by another user — the CA keys and
-// the proxmox token outright must not be. Run on every invocation; errors
+// under the root is meant to be readable by another user — the CA keys
+// outright must not be. Run on every invocation; errors
 // are ignored (a root-owned stray should not brick the CLI) and non-regular
-// files (the mpd-proxy socket) are left alone.
+// files are left alone.
 func EnsurePrivate() {
 	root := Root()
 	if _, err := os.Stat(root); err != nil {

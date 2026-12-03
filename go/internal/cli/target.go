@@ -15,12 +15,12 @@ import (
 // VM's host key pinned in ~/.mpd-virt/known_hosts/mpd-<NNN> under
 // mpd-<NNN>.local, the name `ssh mpd-<NNN>` looks it up by. First contact records
 // the key (accept-new); any later change is refused, which is the property
-// the whole adoption flow leans on — adoption pushes CA material to
+// create and update lean on — they push CA material to
 // whatever answers, so "whatever answers" must be provably the same VM
 // every time after the first.
-func vmTarget(id vmid.ID, user, ip string) host.Target {
+func vmTarget(id vmid.ID, ip string) host.Target {
 	return host.Target{
-		User:           user,
+		User:           devUser(),
 		Host:           ip,
 		KnownHostsFile: paths.EnsureKnownHosts(id),
 		HostKeyAlias:   id.LocalName(),
@@ -28,7 +28,7 @@ func vmTarget(id vmid.ID, user, ip string) host.Target {
 }
 
 // printHostKeyFingerprint shows the pinned key for a VM's alias — the
-// adoption-time companion of first-contact pinning: TOFU is only as good as
+// create-time companion of first-contact pinning: TOFU is only as good as
 // the developer's chance to compare the fingerprint against the VM's
 // console, so print it while they are looking.
 func printHostKeyFingerprint(ctx context.Context, id vmid.ID) {

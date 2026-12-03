@@ -6,11 +6,11 @@ import (
 	"net"
 	"time"
 
-	"github.com/mutms/mpd-virt/go/internal/backend"
 	"github.com/mutms/mpd-virt/go/internal/gw"
 	"github.com/mutms/mpd-virt/go/internal/host"
 	"github.com/mutms/mpd-virt/go/internal/registry"
 	"github.com/mutms/mpd-virt/go/internal/sshconfig"
+	"github.com/mutms/mpd-virt/go/internal/vm"
 	"github.com/mutms/mpd-virt/go/internal/vmid"
 	"github.com/spf13/cobra"
 )
@@ -36,15 +36,11 @@ func connectGW(ctx context.Context, t host.Target, id vmid.ID) error {
 	return nil
 }
 
-// startCmd brings an adopted VM into service and points the Mac at it: power
-// it on through its backend, resolve its current IP, wire WireGuard
-// reachability, and verify the overlay. It re-resolves by name so a VM that
-// moved (a restarted container's new address) is found wherever it is now. This
-// is the one command to run after a VM (re)starts or moves — there is no
-// separate "sync".
+// startCmd starts a VM (or finds it running), records its address,
+// refreshes what the Mac pushes on every start, reconnects it to the gateway
+// and checks the result. Also the way to reconnect after a gateway restart.
 func startCmd() *cobra.Command {
-	var username string
-	cmd := &cobra.Command{
+	return &cobra.Command{
 		Use:   "start <NNN>",
 		Short: "Start a VM, re-register it with the gateway, verify",
 		Long: "Starts the VM, records the address it came up on, re-registers it with\n" +
@@ -52,32 +48,25 @@ func startCmd() *cobra.Command {
 			"then checks DNS, CA trust and the exttests site through the gateway.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
 			id, err := vmid.Parse(args[0])
 			if err != nil {
 				return err
 			}
 			e, err := registry.Load(id)
 			if err != nil {
-				return fmt.Errorf("%s is not adopted (no registry entry): %w", id.Name(), err)
-			}
-			if err := gw.CheckRunning(cmd.Context()); err != nil {
 				return err
 			}
-			user := username
-			if user == "" {
-				user = e.User
+			if err := gw.CheckRunning(ctx); err != nil {
+				return err
 			}
-			// Bring the VM up and find where it is: the backend powers it on
-			// (a no-op for generic/proxmox) and returns the IP it came up on,
-			// waiting while it boots. A moved/restarted VM is found wherever it
-			// is now — no reachable IP means it did not start.
-			ip, err := backend.Start(cmd.Context(), cmd.OutOrStdout(), id, backend.Backend(e.Backend))
+			ip, err := vm.Start(ctx, cmd.OutOrStdout(), id)
 			if err != nil {
 				return err
 			}
 			if ip != e.IP {
 				fmt.Printf("  %s is at %s now (was %s) — updating registry\n", id.Name(), ip, e.IP)
-				if err := registry.Save(registry.Entry{ID: id, IP: ip, User: user, Backend: e.Backend}); err != nil {
+				if err := registry.Save(registry.Entry{ID: id, IP: ip}); err != nil {
 					return fmt.Errorf("registry: %w", err)
 				}
 			}
@@ -85,41 +74,30 @@ func startCmd() *cobra.Command {
 			if err := sshconfig.Write(); err != nil {
 				return fmt.Errorf("ssh config: %w", err)
 			}
-			t := vmTarget(id, user, ip)
-			// Gate everything on one classified reachability check: a
-			// refused host key must stop the verb with the remedy in
-			// view, not degrade into a string of push warnings.
-			if err := t.CheckReachable(cmd.Context()); err != nil {
+			t := vmTarget(id, ip)
+			// One classified check first: a refused host key stops the verb
+			// with the remedy in view.
+			if err := t.CheckReachable(ctx); err != nil {
 				return err
 			}
-			// Assets are deliberately NOT re-pushed here: they overlay into
-			// /opt/mpd/assets at adoption and survive reboots, so the frequent
-			// `start` skips the trip — edit-and-repush is `mpd-virt update`.
-			// Same loop for the developer's MPD_* defaults, and nothing to
-			// republish after it — mpd re-reads the file per command.
-			syncEnv(cmd.Context(), t, id.String())
-			// And the extra ssh keys the developer authorized in vm.json — a
-			// bastion, a second device. e carries them from the Load above.
-			syncAuthorizedKeys(cmd.Context(), t, e, id.String())
-			// Refresh the cached backend note too, so vm.json stays current
-			// without waiting for a `list`.
-			syncNotes(cmd.Context(), id, backend.Backend(e.Backend))
-			if err := connectGW(cmd.Context(), t, id); err != nil {
+			// Assets and installers survive reboots in /opt/mpd and are
+			// pushed by create and update; env and keys are cheap.
+			syncEnv(ctx, t, id.String())
+			syncAuthorizedKeys(ctx, t, e, id.String())
+			if err := connectGW(ctx, t, id); err != nil {
 				return err
 			}
-			verifyReachable(cmd.Context(), id)
-			checkCATrust(cmd.Context(), id)
-			verifyTestSite(cmd.Context(), id)
+			verifyReachable(ctx, id)
+			checkCATrust(ctx, id)
+			verifyTestSite(ctx, id)
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&username, "username", "", "dev user on the VM (defaults to the registry entry)")
-	return cmd
 }
 
-// stopCmd shuts a VM down through its backend. The inverse of start.
+// stopCmd shuts a VM down and waits until it is off.
 func stopCmd() *cobra.Command {
-	cmd := &cobra.Command{
+	return &cobra.Command{
 		Use:   "stop <NNN>",
 		Short: "Shut a VM down and wait until it is off",
 		Long: "Shuts the VM down cleanly from inside the guest (sudo systemctl\n" +
@@ -133,14 +111,13 @@ func stopCmd() *cobra.Command {
 			}
 			e, err := registry.Load(id)
 			if err != nil {
-				return fmt.Errorf("%s is not adopted (no registry entry): %w", id.Name(), err)
+				return err
 			}
-			// Shut the VM down and wait until it is off. It stays registered
-			// with gw, which is configuration, not liveness.
-			return backend.Stop(cmd.Context(), cmd.OutOrStdout(), id, backend.Backend(e.Backend))
+			t := vmTarget(id, e.IP)
+			vm.Stop(cmd.Context(), cmd.OutOrStdout(), id, &t)
+			return nil
 		},
 	}
-	return cmd
 }
 
 // verifyReachable confirms the overlay actually works after wiring it, by

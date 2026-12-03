@@ -3,9 +3,6 @@ package cli
 
 import (
 	"github.com/mutms/mpd-virt/go/internal/paths"
-	// Registers every backend implementation with the backend framework at
-	// init, so all commands can drive them. Imported once, centrally.
-	_ "github.com/mutms/mpd-virt/go/internal/backends"
 	"github.com/spf13/cobra"
 )
 
@@ -21,7 +18,7 @@ func Root(version string) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		// Every invocation re-asserts owner-only permissions on the whole
-		// state tree — CA keys, the proxmox token, pinned host keys: none
+		// state tree — CA keys, pinned host keys: none
 		// of ~/.mpd-virt is anyone else's to read, whatever mode a file
 		// arrived with.
 		PersistentPreRun: func(*cobra.Command, []string) { paths.EnsurePrivate() },

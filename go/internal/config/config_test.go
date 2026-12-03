@@ -22,27 +22,27 @@ func TestLoadMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("missing config should not error: %v", err)
 	}
-	if c.DefaultBackend != "" {
-		t.Errorf("DefaultBackend = %q, want empty", c.DefaultBackend)
+	if c.OCIMirrorLocation != "" {
+		t.Errorf("OCIMirrorLocation = %q, want empty", c.OCIMirrorLocation)
 	}
 }
 
 // A well-formed config yields its values.
 func TestLoadValid(t *testing.T) {
-	write(t, `{"default_backend": "proxmox"}`)
+	write(t, `{"oci_mirror_location": "cache.lan:5000"}`)
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.DefaultBackend != "proxmox" {
-		t.Errorf("DefaultBackend = %q, want proxmox", c.DefaultBackend)
+	if c.OCIMirrorLocation != "cache.lan:5000" {
+		t.Errorf("OCIMirrorLocation = %q, want cache.lan:5000", c.OCIMirrorLocation)
 	}
 }
 
 // A malformed file is an error — a JSON typo must not silently disable a
 // setting the developer thought they had set.
 func TestLoadMalformed(t *testing.T) {
-	write(t, `{"default_backend": "proxmox"`) // missing closing brace
+	write(t, `{"oci_mirror_location": "cache.lan:5000"`) // missing closing brace
 	if _, err := Load(); err == nil {
 		t.Error("malformed config.json should be an error")
 	}

@@ -15,11 +15,10 @@ const systemKeychain = "/Library/Keychains/System.keychain"
 // checkCATrust reports whether this Mac trusts the mpd root CA and, if not,
 // prints the one-time `security add-trusted-cert` that fixes it. It never
 // blocks: the verb continues either way, and re-running the verb re-checks and
-// confirms once trust is in place — the same idempotent "here's what's left"
-// pattern as the mpd-proxy/SOCKS hint.
+// confirms once trust is in place.
 //
 // Trusting the root makes *.mpd.test HTTPS work transparently for every app on
-// the Mac (Safari, curl, the WireGuard-overlay path). The root is
+// the Mac (Safari, curl). The root is
 // name-constrained to mpd.test, so trusting it can vouch for no other name.
 // Per-app trust stores (a dedicated Firefox, say) are the dev's own affair —
 // this speaks only for the System Keychain.

@@ -1,12 +1,11 @@
-// Command mpd-virt provisions and adopts mpd environments on macOS.
+// Command mpd-virt runs mpd VMs as Apple containers on macOS.
 //
 // It is the host-side counterpart to `mpd`, which runs inside the VM.
-// mpd-virt creates local VMs (native Apple containers, UTM VMs) and
-// adopts existing VMs, then drives them over SSH — it owns nothing inside
-// the VM beyond what SSH and the mpd binary already provide.
+// mpd-virt creates the containers behind the mpd-gw gateway, then drives
+// them over SSH — it owns nothing inside the VM beyond what SSH and the
+// mpd binary already provide.
 //
-// The grammar is verb-first: `mpd-virt adopt 135 10.211.55.135`,
-// `mpd-virt create 160`. Every verb names a VM by its id NNN, from which
+// The grammar is verb-first: `mpd-virt create 160`. Every verb names a VM by its id NNN, from which
 // the hostname (mpd-<NNN>) and zone derive; the host IP does not — see
 // internal/vmid.
 package main

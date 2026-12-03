@@ -1,6 +1,6 @@
 // Package ca is mpd-virt's local certificate authority for *.mpd.test.
 //
-// One root CA per Mac, generated on first adopt, persisted under
+// One root CA per Mac, generated on first create, persisted under
 // ~/.mpd-virt/conf/caroot/. It is name-constrained to the mpd.test DNS
 // tree and excludes every IP address, so even trusted in the System
 // Keychain it can only ever sign certs for *.mpd.test names — that

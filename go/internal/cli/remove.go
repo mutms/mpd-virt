@@ -6,11 +6,11 @@ import (
 	"os"
 	"strings"
 
-	"github.com/mutms/mpd-virt/go/internal/backend"
-	"github.com/mutms/mpd-virt/go/internal/backends"
 	"github.com/mutms/mpd-virt/go/internal/gw"
+	"github.com/mutms/mpd-virt/go/internal/host"
 	"github.com/mutms/mpd-virt/go/internal/paths"
 	"github.com/mutms/mpd-virt/go/internal/registry"
+	"github.com/mutms/mpd-virt/go/internal/vm"
 	"github.com/mutms/mpd-virt/go/internal/vmid"
 	"github.com/spf13/cobra"
 )
@@ -26,10 +26,10 @@ func removeCmd() *cobra.Command {
 		Use:     "remove <NNN>",
 		Aliases: []string{"delete", "rm"},
 		Short:   "Delete a VM and everything mpd-virt holds for it",
-		Long: "Unregisters the VM from mpd-gw, stops and deletes its container, strips\n" +
-			"removes ~/.mpd-virt/<NNN>/ (registry entry, per-VM CA) and the pinned ssh\n" +
-			"host key. The root CA survives. A VM created\n" +
-			"again at the same number is a clean first contact.\n\n" +
+		Long: "Unregisters the VM from mpd-gw, stops and deletes its container, and\n" +
+			"removes ~/.mpd-virt/<NNN>/ (registry entry, per-VM CA) and the pinned\n" +
+			"ssh host key. The root CA survives. A VM created again at the same\n" +
+			"number is a clean first contact.\n\n" +
 			"Requires typing the VM name (mpd-<NNN>) to confirm, or --yes.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -49,11 +49,14 @@ func removeCmd() *cobra.Command {
 			}
 			// A running container refuses delete, so stop it first. Before
 			// the registry goes, so a failure here leaves a re-runnable state.
-			if backend.PowerState(cmd.Context(), id, backends.Container) != string(backend.StateAbsent) {
-				if err := backend.Stop(cmd.Context(), cmd.OutOrStdout(), id, backends.Container); err != nil {
-					fmt.Printf("  ⚠ could not stop %s: %v (continuing)\n", id.Name(), err)
+			if vm.GetState(cmd.Context(), id) != vm.Absent {
+				var t *host.Target
+				if e, err := registry.Load(id); err == nil {
+					tt := vmTarget(id, e.IP)
+					t = &tt
 				}
-				if err := backend.Delete(cmd.Context(), cmd.OutOrStdout(), id, backends.Container); err != nil {
+				vm.Stop(cmd.Context(), cmd.OutOrStdout(), id, t)
+				if err := vm.Delete(cmd.Context(), cmd.OutOrStdout(), id); err != nil {
 					return err
 				}
 				pass("VM deleted")

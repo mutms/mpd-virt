@@ -25,20 +25,11 @@ import (
 var allowed = map[string]bool{
 	"ssh": true,
 	"scp": true,
-	// ssh-keygen renders the pinned host-key fingerprint at adoption, so the
+	// ssh-keygen renders the pinned host-key fingerprint at create, so the
 	// first-contact key is shown for comparison against the VM's console.
 	"ssh-keygen": true,
-	// Backend power control (start/stop): the native Apple container CLI and
-	// the Parallels Desktop Pro CLI. Both run on the Mac hosting the VM.
+	// The Apple container CLI: VM lifecycle and `exec` into mpd-gw.
 	"container": true,
-	"prlctl":    true,
-	// UTM backend: osascript drives UTM Desktop (no utmctl in the App Store
-	// build); curl/tar fetch + unpack the Debian cloud image; hdiutil builds
-	// the cidata seed ISO. All macOS built-ins.
-	"osascript": true,
-	"curl":      true,
-	"tar":       true,
-	"hdiutil":   true,
 	// Read-only System Keychain checks: is the mpd root CA trusted, and is a
 	// stale one present. A macOS built-in; mpd-virt only reads, never installs
 	// trust (that stays an explicit `sudo security add-trusted-cert` the user

@@ -26,7 +26,7 @@ func mustID(t *testing.T, s string) vmid.ID {
 func TestSaveLoadRoundTrip(t *testing.T) {
 	t.Setenv("MPD_VIRT_TEST_ROOT", t.TempDir())
 	id := mustID(t, "150")
-	in := Entry{ID: id, IP: "10.1.10.150", User: "skodak", Backend: "proxmox", Notes: "customer acme"}
+	in := Entry{ID: id, IP: "10.1.10.150"}
 	if err := Save(in); err != nil {
 		t.Fatal(err)
 	}
@@ -44,8 +44,8 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rec struct {
-		ID, Name, Backend, IP, User, Notes string
-		AuthorizedKeys                     []string `json:"authorized_keys"`
+		ID, Name, IP   string
+		AuthorizedKeys []string `json:"authorized_keys"`
 	}
 	if err := json.Unmarshal(body, &rec); err != nil {
 		t.Fatalf("vm.json is not valid JSON: %v", err)
@@ -64,19 +64,19 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 }
 
 // authorized_keys round-trip, and its stickiness: a start-shaped Save (no keys)
-// preserves the hand-edited list, exactly like notes.
+// preserves the hand-edited list.
 func TestAuthorizedKeys(t *testing.T) {
 	t.Setenv("MPD_VIRT_TEST_ROOT", t.TempDir())
 	id := mustID(t, "153")
 	keys := []string{"ssh-ed25519 AAAAC3Nz warpgate", "ssh-rsa AAAAB3Nz laptop"}
-	if err := Save(Entry{ID: id, IP: "10.1.10.153", User: "skodak", Backend: "proxmox", AuthorizedKeys: keys}); err != nil {
+	if err := Save(Entry{ID: id, IP: "10.1.10.153", AuthorizedKeys: keys}); err != nil {
 		t.Fatal(err)
 	}
 	if e, _ := Load(id); !reflect.DeepEqual(e.AuthorizedKeys, keys) {
 		t.Errorf("keys round-trip = %v, want %v", e.AuthorizedKeys, keys)
 	}
-	// A note-less, key-less Save (as start does on an IP change) keeps them.
-	if err := Save(Entry{ID: id, IP: "10.1.10.153", User: "skodak", Backend: "proxmox"}); err != nil {
+	// A key-less Save (as start does on an IP change) keeps them.
+	if err := Save(Entry{ID: id, IP: "10.1.10.154"}); err != nil {
 		t.Fatal(err)
 	}
 	if e, _ := Load(id); !reflect.DeepEqual(e.AuthorizedKeys, keys) {
@@ -84,28 +84,17 @@ func TestAuthorizedKeys(t *testing.T) {
 	}
 }
 
-// Notes is sticky: a lifecycle Save that carries no notes must preserve the
-// cache `list` maintains, while a non-empty value overwrites it.
-func TestSaveNotesSticky(t *testing.T) {
+// A record from an older version, with backend/user/notes, still loads.
+func TestLoadOldRecord(t *testing.T) {
 	t.Setenv("MPD_VIRT_TEST_ROOT", t.TempDir())
 	id := mustID(t, "151")
-
-	if err := Save(Entry{ID: id, IP: "10.1.10.151", User: "skodak", Backend: "proxmox", Notes: "first"}); err != nil {
+	_ = os.MkdirAll(paths.VMDir(id), 0o700)
+	old := `{"id":"151","name":"mpd-151","backend":"proxmox","ip":"10.1.10.151","user":"skodak","notes":"acme","authorized_keys":[]}`
+	if err := os.WriteFile(paths.VMRecord(id), []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// A start-shaped Save (no notes) leaves the cached notes intact.
-	if err := Save(Entry{ID: id, IP: "10.1.10.151", User: "skodak", Backend: "proxmox"}); err != nil {
-		t.Fatal(err)
-	}
-	if e, _ := Load(id); e.Notes != "first" {
-		t.Errorf("notes after note-less Save = %q, want first (sticky)", e.Notes)
-	}
-	// A non-empty value overwrites.
-	if err := Save(Entry{ID: id, IP: "10.1.10.151", User: "skodak", Backend: "proxmox", Notes: "second"}); err != nil {
-		t.Fatal(err)
-	}
-	if e, _ := Load(id); e.Notes != "second" {
-		t.Errorf("notes after refresh = %q, want second", e.Notes)
+	if e, err := Load(id); err != nil || e.IP != "10.1.10.151" {
+		t.Errorf("Load(old) = %+v, %v", e, err)
 	}
 }
 

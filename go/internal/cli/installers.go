@@ -8,17 +8,14 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/mutms/mpd-virt/go/internal/config"
 	"github.com/mutms/mpd-virt/go/internal/host"
 	"github.com/mutms/mpd-virt/go/internal/paths"
 )
 
 // Third-party installers the developer keeps on the Mac — a JetBrains IDE
-// backend is the case this exists for — pushed to the VMs that can run
-// them. Held apart from the assets overlay for two reasons: they are
-// gigabytes rather than dotfiles, and they are architecture-specific, so
-// only ~/.mpd-virt/installers/<arch>/ is pushed and the VM never sees a
-// binary it cannot execute.
+// backend is the case this exists for — pushed to the VMs. Held apart from
+// the assets overlay because they are gigabytes rather than dotfiles, and
+// architecture-specific: only ~/.mpd-virt/installers/arm64/ is pushed.
 //
 // The VM side is flat: everything lands directly in
 // /opt/mpd/assets/installers/, so a tool there opens one path and needs no
@@ -66,7 +63,7 @@ func pushInstallers(ctx context.Context, t host.Target, arch string) (assetState
 		if have[name] {
 			continue
 		}
-		// Metered: a silent multi-gigabyte copy looks like a hung adoption.
+		// Metered: a silent multi-gigabyte copy looks like a hung create.
 		// Under a temporary name first, so an interrupted copy is not taken
 		// for the file on the next run.
 		fmt.Printf("  ▶ installer %s (%s) — copying to the VM\n", name, arch)
@@ -90,13 +87,9 @@ var plainName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$`)
 
 // syncInstallers is the best-effort wrapper the lifecycle verbs use. Like
 // the assets overlay, this is the developer's own material: failing to
-// carry it never fails an adoption or an update.
-func syncInstallers(ctx context.Context, t host.Target, backend, idPad string) {
-	arch, err := config.BackendArch(backend)
-	if err != nil {
-		fmt.Printf("  ⚠ installers skipped: %v\n", err)
-		return
-	}
+// carry it never fails a create or an update.
+func syncInstallers(ctx context.Context, t host.Target, idPad string) {
+	const arch = "arm64" // Apple silicon
 	state, err := pushInstallers(ctx, t, arch)
 	if err != nil {
 		fmt.Printf("  ⚠ installers push failed: %v\n    retry with: mpd-virt update %s\n", err, idPad)

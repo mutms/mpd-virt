@@ -84,10 +84,10 @@ rewrites dnsmasq's per-zone servers.
 
 | Verb | Args | Role |
 |---|---|---|
-| `create <NNN>` | `--image= --memory= --cpus= --pubkey= --username=` | Stops unless `mpd-gw` runs and the image exists. Runs `mpd-<NNN>` from `mpd-vm` (default) on `mpdnet`, `--memory 12g --cpus 8` by default. Over `container exec`: the dev user (passwordless sudo, `--pubkey`, default `~/.ssh/id_ed25519.pub`), `/opt/mpd` and `/var/lib/mpd` handed to it, `/etc/mpd/gw.json` (gw's key — this makes the VM managed for mpd), the VM's WireGuard key, then `gw peer add` — before `mpd --vm-setup`, which needs the tunnel. Then over SSH: pins the host key, pushes the per-VM CA, assets, installers, env, OCI mirror, runs `mpd --vm-setup`, writes the registry and ssh-config, and checks DNS, CA trust and the `exttests` site through gw. |
-| `start <NNN>` | `--username=` | Starts the VM (a no-op if running), records its address, refreshes env and authorized keys, re-runs `gw peer add` and restarts `wg-quick@wg0` — so after a gw restart, `start` reconnects a running VM at once — then checks as `create` does. |
+| `create <NNN>` | `--image= --memory= --cpus= --pubkey=` | Stops unless `mpd-gw` runs and the image exists. Runs `mpd-<NNN>` from `mpd-vm` (default) on `mpdnet`, `--memory 12g --cpus 8` by default. Over `container exec`: the dev user (passwordless sudo, `--pubkey`, default `~/.ssh/id_ed25519.pub`), `/opt/mpd` and `/var/lib/mpd` handed to it, `/etc/mpd/gw.json` (gw's key — this makes the VM managed for mpd), the VM's WireGuard key, then `gw peer add` — before `mpd --vm-setup`, which needs the tunnel. Then over SSH: pins the host key, pushes the per-VM CA, assets, installers, env, OCI mirror, runs `mpd --vm-setup`, writes the registry and ssh-config, and checks DNS, CA trust and the `exttests` site through gw. |
+| `start <NNN>` | — | Starts the VM (a no-op if running), records its address, refreshes env and authorized keys, re-runs `gw peer add` and restarts `wg-quick@wg0` — so after a gw restart, `start` reconnects a running VM at once — then checks as `create` does. |
 | `stop <NNN>` | — | `sudo systemctl poweroff` in the guest and waits until the container is stopped; `container stop --time 30` if the guest is unreachable. Stays registered with gw. |
-| `update <NNN>` | `--username=` | Refreshes assets, installers, env, OCI mirror, authorized keys; runs mpd's bootstrap step 20 from GitHub and `mpd --vm-upgrade`; reconnects to gw and checks. |
+| `update <NNN>` | — | Refreshes assets, installers, env, OCI mirror, authorized keys; runs mpd's bootstrap step 20 from GitHub and `mpd --vm-upgrade`; reconnects to gw and checks. |
 | `remove <NNN>` | `--yes` | `gw peer remove`, stops and deletes the container, deletes `~/.mpd-virt/<NNN>/` and the VM's pinned host key. Keeps the root CA. |
 | `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe. Green when up and registered with gw. |
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
@@ -130,10 +130,7 @@ next write.
 {
   "id": "141",
   "name": "mpd-141",
-  "backend": "container",
   "ip": "10.162.2.20",
-  "user": "skodak",
-  "notes": "",
   "authorized_keys": [
     "ssh-ed25519 AAAAC3Nz… second-device"
   ]
@@ -141,7 +138,7 @@ next write.
 ```
 
 The directory name is the authoritative id; an `id` that disagrees is
-refused. `authorized_keys` is yours: extra public keys (plain
+refused. The dev user is always the Mac's own. `authorized_keys` is yours: extra public keys (plain
 `type base64 [comment]`) that `start`/`update` converge into a delimited
 managed block of the dev user's `~/.ssh/authorized_keys`; the key you reach
 the VM with lives outside the block and is never touched.
@@ -153,7 +150,7 @@ the VM with lives outside the block and is never touched.
 ├── conf/caroot/
 │   ├── rootCA.pem               trust anchor; pushed to VMs, trusted in the Keychain
 │   └── rootCA-key.pem           0600, never leaves this Mac — survives remove/uninstall
-├── backends/container.json      OPTIONAL: {"oci_mirror_location": "host:port"}
+├── config.json                  OPTIONAL: {"oci_mirror_location": "host:port"}
 ├── assets/                      OPTIONAL: your tools and dotfiles (vm/bin, vm/home)
 ├── installers/arm64/            OPTIONAL: large payloads (IDE backends)
 ├── vm.env                       OPTIONAL: your env for the VM's shells — survives uninstall
@@ -194,7 +191,7 @@ means no action.
 - **Env** — `~/.mpd-virt/vm.env`, pushed to `/var/lib/mpd/env/` on every
   lifecycle verb (digest-guarded) and plain-sourced by the dev user's
   shells. Ambient variables, not mpd's `mpd.env` layering.
-- **OCI mirror** — `oci_mirror_location` in `backends/container.json`
+- **OCI mirror** — `oci_mirror_location` in `config.json`
   writes a `/etc/containers/registries.conf.d` drop-in mirroring docker.io
   and ghcr.io to a pull-through cache you run; cleared when unset. Pulls
   fall back upstream when the cache is down.
@@ -217,8 +214,8 @@ podman, to develop mpd-virt and gw without a Mac:
 
 - `go/cmd/mpd-virt/` — main; version stamped via `-ldflags`
 - `go/internal/cli/` — the cobra command tree; one file per verb
-- `go/internal/backend/`, `go/internal/backends/` — VM lifecycle
-  (create/start/stop/delete/state) over the `container` CLI
+- `go/internal/vm/` — VM lifecycle (create/start/stop/delete/state) over
+  the `container` CLI
 - `go/internal/gw/` — `container exec mpd-gw gw …`: running check, peers
 - `go/internal/ca/` — the root CA and per-VM intermediates
 - `go/internal/registry/` — `~/.mpd-virt/<NNN>/vm.json`

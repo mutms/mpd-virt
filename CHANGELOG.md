@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a gateway container (`gateway/`): every VM's traffic goes over WireGuard
   through it, and only the Mac may open connections into a VM. Both images
   are built locally.
+- `oci_mirror_location` moved from `~/.mpd-virt/backends/<backend>.json` to
+  `~/.mpd-virt/config.json`. `vm.json` keeps only id, name, ip and
+  `authorized_keys`; `list` shows NNN, NAME, IP and SSH.
 
 ### Security
 
@@ -24,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - The proxmox, utm, parallels, libvirt and generic backends, `adopt`,
-  `server`, mpd-proxy support and `upgrade/`. v0.1 is the last release
+  `server`, mpd-proxy support, `upgrade/`, `remove --full` and `--username`. v0.1 is the last release
   with them.
 
 ## v0.1

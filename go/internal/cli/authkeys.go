@@ -17,7 +17,7 @@ import (
 // is the whole workflow.
 //
 // mpd-virt owns only a delimited block in that file, between the markers below.
-// The primary adoption key (placed by cloud-init or the adoption itself) and
+// The primary key (placed by create) and
 // any key added by hand both live OUTSIDE the block and are never touched;
 // only the block is regenerated from vm.json. That is what makes it safe to
 // both add and remove keys this way without any risk to the key you reach the

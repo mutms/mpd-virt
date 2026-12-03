@@ -282,7 +282,7 @@ fi
 
 // syncAssets is the best-effort wrapper the lifecycle verbs use. The assets
 // are the developer's own material, so a failure to push them is never a
-// reason to fail an adoption or an update — it warns and says how to retry.
+// reason to fail a create or an update — it warns and says how to retry.
 func syncAssets(ctx context.Context, t host.Target, idPad string) {
 	state, err := pushAssets(ctx, t)
 	if err != nil {

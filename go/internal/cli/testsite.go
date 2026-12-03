@@ -124,7 +124,7 @@ func classifyProbeError(err error) error {
 	var hostErr x509.HostnameError
 	switch {
 	case errors.As(err, &dnsErr):
-		return fmt.Errorf("DNS: the name does not resolve (mpd-proxy split DNS, or the project has no record): %v", dnsErr)
+		return fmt.Errorf("DNS: the name does not resolve (gw split DNS, or the project has no record): %v", dnsErr)
 	case errors.As(err, &unknownCA):
 		return fmt.Errorf("TLS: the mpd root CA is not trusted on this host")
 	case errors.As(err, &invalidCert), errors.As(err, &hostErr):

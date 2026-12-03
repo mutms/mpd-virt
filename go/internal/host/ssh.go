@@ -1,8 +1,7 @@
 // Package host drives a VM over SSH from the Mac. It is a thin wrapper
 // over internal/exec's ssh, so the rest of mpd-virt gets reachability and
 // remote-command primitives without any other package touching ssh
-// directly. Every mpd-virt backend drives its VM this way — the same
-// shape whether the VM is a native container or an adopted VM.
+// directly.
 package host
 
 import (
@@ -22,8 +21,7 @@ type Target struct {
 	Host string
 	// KnownHostsFile pins the VM's host key in a per-VM file (recorded on
 	// first contact, refused if it ever changes). Empty falls back to the
-	// user's own ~/.ssh/known_hosts — only for targets that are not adopted
-	// VMes (a LAN probe, a not-yet-created VM).
+	// user's own ~/.ssh/known_hosts.
 	KnownHostsFile string
 	// HostKeyAlias stores and looks up the host key under a stable name
 	// (mpd-<NNN>) instead of the current address, so a VM that moves to a
@@ -95,7 +93,7 @@ func (t Target) Reachable(ctx context.Context) bool {
 // authorized_keys when the fix was one ssh-keygen away.
 //
 // The stale entry is named, never removed: what proves the VM on this
-// address is the intended one is its host key, and adoption pushes CA
+// address is the intended one is its host key, and create pushes CA
 // material to whatever answers. Key auth does not stand in for that — a
 // rogue endpoint can accept an authentication it never verified — so the
 // removal stays a decision a human makes with the fingerprints in view.

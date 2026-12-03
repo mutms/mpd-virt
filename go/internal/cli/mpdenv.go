@@ -38,9 +38,7 @@ func envFiles() []envFile {
 // what is there, reporting whether it changed anything.
 //
 // No file on the Mac is "nothing to do", not "remove it from the VM" — the
-// same rule the assets overlay follows, and here it also protects a sandbox
-// VM adopted later: its own hand-written file survives until the developer
-// actually puts one on the Mac. Digest-guarded like the LAN hosts file: this
+// same rule the assets overlay follows. Digest-guarded like the LAN hosts file: this
 // runs on every lifecycle verb, and the common case is that nothing moved.
 func pushEnvFile(ctx context.Context, t host.Target, f envFile) (bool, error) {
 	body, err := os.ReadFile(f.local)
@@ -65,7 +63,7 @@ func pushEnvFile(ctx context.Context, t host.Target, f envFile) (bool, error) {
 
 // syncEnv is the best-effort wrapper the lifecycle verbs use. Like the assets
 // overlay, these are the developer's own material: failing to carry one is
-// never a reason to fail an adoption, a start, or an update. Nothing needs
+// never a reason to fail a create, a start, or an update. Nothing needs
 // restarting after — it takes effect in the next shell that sources it.
 func syncEnv(ctx context.Context, t host.Target, idPad string) {
 	for _, f := range envFiles() {
