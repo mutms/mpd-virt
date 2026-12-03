@@ -11,7 +11,7 @@ import (
 func TestUnfinishedCreateStateIsCleared(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	id := testVMID(t, 158)
+	id := mustID(t, "158")
 
 	dir := filepath.Join(home, ".mpd-virt", "158")
 	if err := os.MkdirAll(filepath.Join(dir, "ca"), 0o700); err != nil {
@@ -58,7 +58,7 @@ func withStdin(t *testing.T, answer string) {
 func TestAdoptedStateIsRefused(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	id := testVMID(t, 158)
+	id := mustID(t, "158")
 
 	dir := filepath.Join(home, ".mpd-virt", "158")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -82,7 +82,7 @@ func TestAdoptedStateIsRefused(t *testing.T) {
 // The normal case.
 func TestNoStateIsFine(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	if err := clearLeftoverState(testVMID(t, 158)); err != nil {
+	if err := clearLeftoverState(mustID(t, "158")); err != nil {
 		t.Errorf("clearLeftoverState on a clean number: %v", err)
 	}
 }

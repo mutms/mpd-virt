@@ -90,19 +90,19 @@ func VMDir(id vmid.ID) string { return filepath.Join(Root(), id.String()) }
 // the CA lives beside this in ca/. See the layout in AGENTS.md.
 func VMRecord(id vmid.ID) string { return filepath.Join(VMDir(id), "vm.json") }
 
-// KnownHosts is ~/.mpd-virt/<NNN>/known_hosts — the VM's pinned ssh host
-// key, recorded on first contact (adopt/create) under the stable
-// HostKeyAlias mpd-<NNN> and refused if it ever changes. Per-VM so
-// `remove` retires the pin with the VM and a re-created VM at the same
-// id starts a fresh first-contact.
-func KnownHosts(id vmid.ID) string { return filepath.Join(VMDir(id), "known_hosts") }
+// KnownHostsDir is ~/.mpd-virt/known_hosts — one file per VM, named
+// mpd-<NNN>, so the static ssh-config block can find it as %n.
+func KnownHostsDir() string { return filepath.Join(Root(), "known_hosts") }
 
-// EnsureKnownHosts is KnownHosts with the VM directory created: ssh
-// records a first-contact key into the file but never creates parent
-// directories, and the VM dir does not exist yet at the very first
-// connection of an adoption or create.
+// KnownHosts is a VM's pinned ssh host key, recorded on first contact
+// under mpd-<NNN>.local and refused if it ever changes. remove deletes it,
+// so a VM created again at the same id is a fresh first contact.
+func KnownHosts(id vmid.ID) string { return filepath.Join(KnownHostsDir(), id.Name()) }
+
+// EnsureKnownHosts is KnownHosts with its directory created: ssh records a
+// first-contact key into the file but never creates parent directories.
 func EnsureKnownHosts(id vmid.ID) string {
-	_ = os.MkdirAll(VMDir(id), 0o700)
+	_ = os.MkdirAll(KnownHostsDir(), 0o700)
 	return KnownHosts(id)
 }
 

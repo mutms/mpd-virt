@@ -81,9 +81,8 @@ func startCmd() *cobra.Command {
 					return fmt.Errorf("registry: %w", err)
 				}
 			}
-			// The IP lives in two host-side places; keep the direct-ssh block in
-			// step.
-			if err := sshconfig.Write(id, ip, user); err != nil {
+			// The block is static; writing it again only repairs it.
+			if err := sshconfig.Write(); err != nil {
 				return fmt.Errorf("ssh config: %w", err)
 			}
 			t := vmTarget(id, user, ip)

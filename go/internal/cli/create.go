@@ -34,6 +34,11 @@ func createCmd() *cobra.Command {
 			if err := clearLeftoverState(id); err != nil {
 				return err
 			}
+			// A new VM has a new host key: a pin left from an earlier VM at
+			// this number would refuse it.
+			if err := os.Remove(paths.KnownHosts(id)); err != nil && !os.IsNotExist(err) {
+				return err
+			}
 			pubkey, err := readPubKey(pubkeyPath)
 			if err != nil {
 				return err

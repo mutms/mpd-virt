@@ -11,9 +11,9 @@ import (
 	"github.com/mutms/mpd-virt/go/internal/vmid"
 )
 
-// vmTarget is the one way the cli package reaches an adopted (or
-// being-adopted) VM: user@ip with the VM's host key pinned in its per-VM
-// known_hosts file under the stable alias mpd-<NNN>. First contact records
+// vmTarget is the one way the cli package reaches a VM: user@ip with the
+// VM's host key pinned in ~/.mpd-virt/known_hosts/mpd-<NNN> under
+// mpd-<NNN>.local, the name `ssh mpd-<NNN>` looks it up by. First contact records
 // the key (accept-new); any later change is refused, which is the property
 // the whole adoption flow leans on — adoption pushes CA material to
 // whatever answers, so "whatever answers" must be provably the same VM
@@ -23,7 +23,7 @@ func vmTarget(id vmid.ID, user, ip string) host.Target {
 		User:           user,
 		Host:           ip,
 		KnownHostsFile: paths.EnsureKnownHosts(id),
-		HostKeyAlias:   id.Name(),
+		HostKeyAlias:   id.LocalName(),
 	}
 }
 
@@ -38,9 +38,11 @@ func printHostKeyFingerprint(ctx context.Context, id vmid.ID) {
 	if err != nil || r.Failed() {
 		return // best-effort: no fingerprint is a cosmetic loss, not a failure
 	}
-	for _, line := range strings.Split(r.Stdout, "\n") {
-		if strings.Contains(line, " "+id.Name()+" ") {
-			fmt.Printf("  ✓ host key pinned: %s\n", strings.TrimSpace(line))
+	// The file holds this VM alone, and its names may be hashed
+	// (HashKnownHosts), so every line is this VM's.
+	for _, line := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
+		if f := strings.Fields(line); len(f) >= 2 {
+			fmt.Printf("  ✓ host key pinned: %s %s\n", f[1], f[len(f)-1])
 		}
 	}
 }

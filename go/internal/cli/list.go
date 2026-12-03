@@ -34,7 +34,7 @@ func listCmd() *cobra.Command {
 				return err
 			}
 			if len(entries) == 0 {
-				fmt.Fprintln(os.Stderr, "no VMs adopted — add one with `mpd-virt adopt` or `mpd-virt create`.")
+				fmt.Fprintln(os.Stderr, "no VMs — create one with `mpd-virt create <NNN>`.")
 				return nil
 			}
 			if jsonOut {

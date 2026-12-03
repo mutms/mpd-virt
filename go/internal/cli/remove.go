@@ -9,15 +9,15 @@ import (
 	"github.com/mutms/mpd-virt/go/internal/backend"
 	"github.com/mutms/mpd-virt/go/internal/backends"
 	"github.com/mutms/mpd-virt/go/internal/gw"
+	"github.com/mutms/mpd-virt/go/internal/paths"
 	"github.com/mutms/mpd-virt/go/internal/registry"
-	"github.com/mutms/mpd-virt/go/internal/sshconfig"
 	"github.com/mutms/mpd-virt/go/internal/vmid"
 	"github.com/spf13/cobra"
 )
 
 // removeCmd deletes a VM: unregisters it from gw, stops and deletes its
-// container, and wipes its host-side state — ssh-config block, registry
-// entry, pinned host key, per-VM CA. The root CA survives.
+// container, and wipes its host-side state — registry entry, per-VM CA,
+// pinned host key. The root CA survives.
 //
 // Guarded by typing the VM name (or --yes): the VM and everything in it go.
 func removeCmd() *cobra.Command {
@@ -27,8 +27,8 @@ func removeCmd() *cobra.Command {
 		Aliases: []string{"delete", "rm"},
 		Short:   "Delete a VM and everything mpd-virt holds for it",
 		Long: "Unregisters the VM from mpd-gw, stops and deletes its container, strips\n" +
-			"its ~/.ssh/config block and removes ~/.mpd-virt/<NNN>/ (registry entry,\n" +
-			"pinned ssh host key, per-VM CA). The root CA survives. A VM created\n" +
+			"removes ~/.mpd-virt/<NNN>/ (registry entry, per-VM CA) and the pinned ssh\n" +
+			"host key. The root CA survives. A VM created\n" +
 			"again at the same number is a clean first contact.\n\n" +
 			"Requires typing the VM name (mpd-<NNN>) to confirm, or --yes.",
 		Args: cobra.ExactArgs(1),
@@ -58,14 +58,13 @@ func removeCmd() *cobra.Command {
 				}
 				pass("VM deleted")
 			}
-			if err := sshconfig.Strip(id); err != nil {
-				return fmt.Errorf("ssh config: %w", err)
+			if err := os.Remove(paths.KnownHosts(id)); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("pinned host key: %w", err)
 			}
-			pass("~/.ssh/config block removed")
 			if err := registry.Remove(id); err != nil {
 				return fmt.Errorf("registry: %w", err)
 			}
-			pass("~/.mpd-virt/" + id.String() + "/ removed (registry, pinned host key, per-VM CA; the root CA survives)")
+			pass("~/.mpd-virt/" + id.String() + "/ and the pinned host key removed (the root CA survives)")
 			fmt.Printf("\n✓ %s removed.\n", id.Name())
 			return nil
 		},

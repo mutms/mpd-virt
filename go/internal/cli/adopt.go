@@ -156,10 +156,10 @@ func runAdopt(ctx context.Context, id vmid.ID, ip, username string, be backend.B
 	// Populate the note now so the fresh record already reads like something,
 	// not only after the first `list`. Best-effort and proxmox-only in practice.
 	syncNotes(ctx, id, be)
-	if err := sshconfig.Write(id, ip, username); err != nil {
+	if err := sshconfig.Write(); err != nil {
 		return fmt.Errorf("ssh config: %w", err)
 	}
-	pass("~/.ssh/config block  (ssh " + id.Name() + " → the VM)")
+	pass("~/.ssh/config  (ssh " + id.Name() + " → " + id.LocalName() + ")")
 
 	// create registered the VM with gw before vm-setup brought wg0 up.
 	verifyReachable(ctx, id)

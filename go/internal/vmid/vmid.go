@@ -22,6 +22,12 @@ import (
 	"strconv"
 )
 
+// Min and Max bound a VM id.
+const (
+	Min = 100
+	Max = 254
+)
+
 // ID is a validated VM id, 100-254.
 type ID int
 
@@ -33,7 +39,7 @@ func Parse(s string) (ID, error) {
 	if err != nil || strconv.Itoa(n) != s {
 		return 0, fmt.Errorf("id %q must be a plain number (e.g. 130)", s)
 	}
-	if n < 100 || n > 254 {
+	if n < Min || n > Max {
 		return 0, fmt.Errorf("id %d out of range — a VM id is 100-254", n)
 	}
 	return ID(n), nil
@@ -45,6 +51,10 @@ func (id ID) String() string { return strconv.Itoa(int(id)) }
 
 // Name is the VM's hostname, mpd-<NNN>.
 func (id ID) Name() string { return "mpd-" + id.String() }
+
+// LocalName is the VM's mDNS name, mpd-<NNN>.local, which avahi in the VM
+// answers and its host key is pinned under.
+func (id ID) LocalName() string { return id.Name() + ".local" }
 
 // Zone is the VM's DNS zone, <NNN>.mpd.test.
 func (id ID) Zone() string { return id.String() + ".mpd.test" }

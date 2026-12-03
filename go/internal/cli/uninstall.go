@@ -55,16 +55,15 @@ func uninstallCmd() *cobra.Command {
 				return nil
 			}
 
-			// 1. Stop every VM (keep them), and strip its ssh-config block
-			//    plus the host keys that block pinned.
+			// 1. Stop every VM (keep them) and strip the ssh-config block.
 			//    Best-effort per VM — one failure must not strand the rest.
 			for _, e := range entries {
 				if err := backend.Stop(cmd.Context(), cmd.OutOrStdout(), e.ID, backend.Backend(e.Backend)); err != nil {
 					fmt.Printf("  ⚠ stop %s: %v\n", e.ID.Name(), err)
 				}
-				_ = sshconfig.Strip(e.ID)
 			}
-			pass(fmt.Sprintf("stopped %d VM; ssh-config blocks removed", len(entries)))
+			_ = sshconfig.Strip()
+			pass(fmt.Sprintf("stopped %d VM; ssh-config block removed", len(entries)))
 
 			// 2. Wipe ~/.mpd-virt EXCEPT the root CA (conf/caroot) and
 			//    the dev's own vm.env.

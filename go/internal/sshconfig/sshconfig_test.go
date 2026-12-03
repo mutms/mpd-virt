@@ -5,180 +5,78 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/mutms/mpd-virt/go/internal/vmid"
 )
-
-// keep tests off the developer's real ~/.mpd-virt for the known_hosts path
-// rendered into the block.
-func useTempRoot(t *testing.T) {
-	t.Helper()
-	t.Setenv("MPD_VIRT_TEST_ROOT", t.TempDir())
-}
-
-func testID(t *testing.T, n int) vmid.ID {
-	t.Helper()
-	id, err := vmid.Parse(itoa(n))
-	if err != nil {
-		t.Fatalf("vmid.Parse(%d): %v", n, err)
-	}
-	return id
-}
-
-func itoa(n int) string {
-	return string(rune('0'+n/100)) + string(rune('0'+(n/10)%10)) + string(rune('0'+n%10))
-}
 
 func useTempConfig(t *testing.T) string {
 	t.Helper()
-	useTempRoot(t)
+	t.Setenv("MPD_VIRT_TEST_ROOT", t.TempDir())
 	path := filepath.Join(t.TempDir(), "config")
 	t.Setenv("MPD_VIRT_TEST_SSH_CONFIG", path)
 	return path
 }
 
-// The managed block carries two stanzas: the VM under the bare name,
-// and its address, plus `-socks`. Nothing jumps any
-// more — there is no second hop to reach.
-func TestWriteRendersVMAndSocksStanzas(t *testing.T) {
-	path := useTempConfig(t)
-	id := testID(t, 158)
-
-	if err := Write(id, "10.1.10.158", "dev"); err != nil {
-		t.Fatal(err)
-	}
-	body, err := os.ReadFile(path)
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := string(body)
+	return string(b)
+}
 
+// One static stanza for every VM: the mDNS name, and the pin file chosen
+// by the alias typed.
+func TestWriteRendersStaticStanza(t *testing.T) {
+	path := useTempConfig(t)
+	if err := Write(); err != nil {
+		t.Fatal(err)
+	}
+	got := read(t, path)
 	for _, want := range []string{
-		"Host mpd-158 10.1.10.158\n    HostName 10.1.10.158\n",
-		"Host mpd-158-socks\n",
-		"    DynamicForward 1080\n",
-		// Host keys go to the per-VM file, stored under a stable alias
-		// that survives DHCP. Verification stays stock: no accept-new, so
-		// an unpinned key is still a normal prompt.
-		"    HostKeyAlias mpd-158\n",
-		"    UserKnownHostsFile \"" + filepath.Join(os.Getenv("MPD_VIRT_TEST_ROOT"), "158", "known_hosts") + "\"\n",
+		"Host mpd-???\n",
+		"    HostName %h.local\n",
+		"/known_hosts/%n\"\n",
 	} {
 		if !strings.Contains(got, want) {
-			t.Errorf("managed block should contain %q:\n%s", want, got)
+			t.Errorf("config missing %q:\n%s", want, got)
 		}
 	}
-	for _, forbidden := range []string{
-		// One machine, one hop: a ProxyJump or a `runtime` target here
-		// would be a leftover from the runtime-container layout.
-		// (Retiring an older block is TestWriteReplacesLegacyBlock's job,
-		// not a substring match — "-php" would trip on any future alias.)
-		"ProxyJump",
-		"HostName runtime",
-		"Host mpd-158-runtime\n",
-		// The old disabled-verification block must never come back: it let
-		// anything that occupied the VM's address impersonate it.
-		"StrictHostKeyChecking no",
-		"/dev/null",
-		// The per-VM file must not come with a silent accept: pinning is
-		// adopt's job, and anything unpinned is the developer's prompt.
-		"StrictHostKeyChecking accept-new",
-	} {
-		if strings.Contains(got, forbidden) {
-			t.Errorf("managed block must not contain %q:\n%s", forbidden, got)
-		}
+	if strings.Contains(got, "HostKeyAlias") || strings.Contains(got, "    User ") {
+		t.Errorf("no HostKeyAlias (keys are stored under the HostName), no User\n%s", got)
+	}
+
+	// Idempotent: a second write leaves exactly one block.
+	if err := Write(); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(read(t, path), beginMarker); n != 1 {
+		t.Errorf("%d blocks after two writes, want 1", n)
 	}
 }
 
-// Write is the last line of defense in front of ~/.ssh/config: values that
-// are not a literal IPv4 address or a sane username must be refused, or a
-// hostile discovery source could smuggle config directives.
-func TestWriteRefusesNonAddressValues(t *testing.T) {
-	useTempConfig(t)
-	id := testID(t, 158)
-
-	for _, bad := range []struct{ ip, user string }{
-		{"not-an-ip", "dev"},
-		{"10.1.10.158\nProxyCommand evil", "dev"},
-		{"fe80::1", "dev"}, // v6 is not a candidate the overlay produces
-		{"10.1.10.158", "dev user"},
-		{"10.1.10.158", "dev\"x"},
-		{"10.1.10.158", ""},
-	} {
-		if err := Write(id, bad.ip, bad.user); err == nil {
-			t.Errorf("Write(%q, %q) should have been refused", bad.ip, bad.user)
-		}
-	}
-}
-
-// Rewriting replaces the whole fenced block, so an upgraded mpd-virt
-// cleanly retires the legacy per-language aliases.
-func TestWriteReplacesLegacyBlock(t *testing.T) {
+// Per-VM blocks from older versions go; everything else stays.
+func TestWriteDropsLegacyBlocksKeepsForeign(t *testing.T) {
 	path := useTempConfig(t)
-	id := testID(t, 158)
-
-	legacy := beginMarker(id) + "\n" +
-		"Host mpd-158-php\n    HostName php.runtime.158.mpd.test\n" +
-		endMarker(id) + "\n"
-	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+	old := "Host forge\n    HostName 10.0.0.5\n\n" +
+		"# >>> mpd-141 (managed by mpd-virt) >>>\nHost mpd-141 10.1.1.141\n    HostName 10.1.1.141\n# <<< mpd-141 <<<\n"
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
-
-	if err := Write(id, "10.1.10.158", "dev"); err != nil {
+	if err := Write(); err != nil {
 		t.Fatal(err)
 	}
-	body, _ := os.ReadFile(path)
-	if strings.Contains(string(body), "mpd-158-php") {
-		t.Errorf("legacy alias survived the rewrite:\n%s", body)
+	got := read(t, path)
+	if strings.Contains(got, "mpd-141") {
+		t.Errorf("legacy block kept:\n%s", got)
 	}
-	if !strings.Contains(string(body), "Host mpd-158 10.1.10.158") {
-		t.Errorf("new alias missing after rewrite:\n%s", body)
+	if !strings.Contains(got, "Host forge\n    HostName 10.0.0.5\n") {
+		t.Errorf("foreign host lost:\n%s", got)
 	}
-}
 
-// Strip removes the block and leaves foreign content alone.
-func TestStripKeepsForeignContent(t *testing.T) {
-	path := useTempConfig(t)
-	id := testID(t, 158)
-
-	foreign := "Host github.com\n    User git\n"
-	if err := os.WriteFile(path, []byte(foreign), 0o600); err != nil {
+	if err := Strip(); err != nil {
 		t.Fatal(err)
 	}
-	if err := Write(id, "10.1.10.158", "dev"); err != nil {
-		t.Fatal(err)
-	}
-	if err := Strip(id); err != nil {
-		t.Fatal(err)
-	}
-	body, _ := os.ReadFile(path)
-	if !strings.Contains(string(body), "Host github.com") {
-		t.Errorf("foreign content lost:\n%s", body)
-	}
-	if strings.Contains(string(body), "mpd-158") {
-		t.Errorf("managed block survived Strip:\n%s", body)
-	}
-}
-
-// Every HostKeyAlias render() pins must be one HostKeyAliases reports, or
-// a `remove` leaves an orphan entry behind.
-func TestHostKeyAliasesCoverEveryRenderedAlias(t *testing.T) {
-	id := testID(t, 222)
-	known := map[string]bool{}
-	for _, a := range HostKeyAliases(id) {
-		known[a] = true
-	}
-	var pinned []string
-	for _, line := range strings.Split(render(id, "192.168.1.9", "dev"), "\n") {
-		if f := strings.Fields(line); len(f) == 2 && f[0] == "HostKeyAlias" {
-			pinned = append(pinned, f[1])
-		}
-	}
-	if len(pinned) == 0 {
-		t.Fatal("render() pinned no HostKeyAlias at all")
-	}
-	for _, a := range pinned {
-		if !known[a] {
-			t.Errorf("render() pins %q, which HostKeyAliases() does not report", a)
-		}
+	if got := read(t, path); got != "Host forge\n    HostName 10.0.0.5" {
+		t.Errorf("after Strip:\n%q", got)
 	}
 }

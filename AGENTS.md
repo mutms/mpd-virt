@@ -88,10 +88,10 @@ rewrites dnsmasq's per-zone servers.
 | `start <NNN>` | `--username=` | Starts the VM (a no-op if running), records its address, refreshes env and authorized keys, re-runs `gw peer add` and restarts `wg-quick@wg0` — so after a gw restart, `start` reconnects a running VM at once — then checks as `create` does. |
 | `stop <NNN>` | — | `sudo systemctl poweroff` in the guest and waits until the container is stopped; `container stop --time 30` if the guest is unreachable. Stays registered with gw. |
 | `update <NNN>` | `--username=` | Refreshes assets, installers, env, OCI mirror, authorized keys; runs mpd's bootstrap step 20 from GitHub and `mpd --vm-upgrade`; reconnects to gw and checks. |
-| `remove <NNN>` | `--yes` | `gw peer remove`, stops and deletes the container, strips its ssh-config block, deletes `~/.mpd-virt/<NNN>/`. Keeps the root CA. |
+| `remove <NNN>` | `--yes` | `gw peer remove`, stops and deletes the container, deletes `~/.mpd-virt/<NNN>/` and the VM's pinned host key. Keeps the root CA. |
 | `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe. Green when up and registered with gw. |
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
-| `uninstall` | `--yes` | Stops every VM (kept), wipes `~/.mpd-virt` except the root CA and `vm.env`, strips ssh-config blocks, lists the follow-ups. |
+| `uninstall` | `--yes` | Stops every VM (kept), wipes `~/.mpd-virt` except the root CA and `vm.env`, strips the ssh-config block, lists the follow-ups. |
 
 After `create`, the Mac trusts the root CA once:
 `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/.mpd-virt/conf/caroot/rootCA.pem`
@@ -99,20 +99,28 @@ After `create`, the Mac trusts the root CA once:
 
 ## ssh-config
 
-`create`/`start` write one managed block per VM into `~/.ssh/config`:
-`mpd-<NNN>` (the VM: `mpd`, podman, PHP, the tools — your IDE and agent work
-there) and `mpd-<NNN>-socks` (`DynamicForward 1080`). The address is listed
-as a `Host` pattern too, so `ssh <ip>` shares the pin.
+`create` (and `start`, as a repair) writes one static block into
+`~/.ssh/config`; nothing in it is per VM:
 
-Every stanza pins the VM's host key: first contact records it in
-`~/.mpd-virt/<NNN>/known_hosts` under `HostKeyAlias mpd-<NNN>`, and a
-changed key is refused, by the aliases and mpd-virt alike. Your own
-`~/.ssh/known_hosts` is never written (`UserKnownHostsFile` points at the
-per-VM file). `remove` and `uninstall` retire the pin with the VM. The
-aliases the pin covers are listed in `sshconfig.HostKeyAliases`; a test
-fails if it and the renderer drift. `create` refuses a number with a
-registry entry, and offers to delete leftover state without one (a stale
-pin would refuse the new VM).
+```
+Host mpd-???
+    HostName %h.local
+    UserKnownHostsFile "~/.mpd-virt/known_hosts/%n"
+```
+
+`ssh mpd-<NNN>` reaches the VM by its mDNS name, which avahi in the VM
+answers wherever the runtime put it (the image's avahi drop-in turns on the
+MULTICAST flag Apple's runtime leaves off). The VM is where `mpd`, podman,
+PHP and the tools are; your IDE and agent work there.
+
+The host key is pinned: first contact records it in
+`~/.mpd-virt/known_hosts/mpd-<NNN>` under `mpd-<NNN>.local`, and a changed
+key is refused, by `ssh` and mpd-virt alike (mpd-virt connects by IP, with
+`HostKeyAlias mpd-<NNN>.local` so both use the same entry). Your own
+`~/.ssh/known_hosts` is never written. `create` deletes a pin left from an
+earlier VM at the same number, `remove` deletes the VM's pin, `uninstall`
+strips the block. Per-VM blocks from older versions are dropped on the
+next write.
 
 ## Registry
 
@@ -149,9 +157,9 @@ the VM with lives outside the block and is never touched.
 ├── assets/                      OPTIONAL: your tools and dotfiles (vm/bin, vm/home)
 ├── installers/arm64/            OPTIONAL: large payloads (IDE backends)
 ├── vm.env                       OPTIONAL: your env for the VM's shells — survives uninstall
+├── known_hosts/mpd-<NNN>        a VM's pinned host key, removed by `remove`
 └── <NNN>/                       removed by `remove`
     ├── vm.json                  registry record
-    ├── known_hosts              the pinned host key (alias mpd-<NNN>)
     └── ca/vmCA.pem, vmCA-key.pem  this VM's CA, signed by the root; the key is pushed to the VM
 ```
 

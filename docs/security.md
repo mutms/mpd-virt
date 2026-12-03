@@ -55,16 +55,17 @@ The host key proves the machine at an address is the VM that was created —
 key auth cannot stand in for it (a rogue endpoint can accept an
 authentication it never verified), and `create` pushes CA material to
 whatever answers. So it is pinned: first contact records it into
-`~/.mpd-virt/<NNN>/known_hosts` and prints the fingerprint, and every later
-connection — mpd-virt's own verbs and the `~/.ssh/config` aliases alike —
-refuses a changed key. The pin is stored under the alias `mpd-<NNN>`
-(`HostKeyAlias`), so a VM that comes back on a new address keeps it.
+`~/.mpd-virt/known_hosts/mpd-<NNN>` under `mpd-<NNN>.local` and prints
+the fingerprint, and every later connection — mpd-virt's own verbs and
+`ssh mpd-<NNN>` through the static ssh-config block alike — refuses a
+changed key. The pin is keyed by name, not address, so a VM that comes
+back on a new address keeps it.
 
-That per-VM file is the only place host keys are recorded: every managed
-`~/.ssh/config` stanza points `UserKnownHostsFile` at it, so your own
-`~/.ssh/known_hosts` is never written. `remove` and `uninstall` discard the
-pin with `~/.mpd-virt/<NNN>/`, so a VM created again at the same number is
-a clean first contact rather than a host-key-changed warning.
+Those per-VM files are the only place host keys are recorded: the block's
+`UserKnownHostsFile` points at them, so your own `~/.ssh/known_hosts` is
+never written. `create` deletes a pin left by an earlier VM at the same
+number and `remove` deletes the VM's own, so a new VM is a clean first
+contact rather than a host-key-changed warning.
 
 ## Supply chain
 

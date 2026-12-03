@@ -214,7 +214,7 @@ func vmTargetFor(id vmid.ID) (host.Target, bool) {
 		User:           e.User,
 		Host:           e.IP,
 		KnownHostsFile: paths.KnownHosts(id),
-		HostKeyAlias:   id.Name(),
+		HostKeyAlias:   id.LocalName(),
 	}, true
 }
 
