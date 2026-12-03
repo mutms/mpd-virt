@@ -84,7 +84,7 @@ gw's dnsmasq answers all of `mpd.test` itself (never forwarded: the Mac
 would send it straight back). VM zones go to the VM; other names come from
 servers, files in `/var/lib/gw/servers/` — a name under `mpd.test` outside
 any VM zone, holding an IPv4 address, for machines like a git server on the
-LAN (`gw server add git.mpd.test 10.1.10.101`). Anything else is
+LAN (`mpd-virt gw server add git.mpd.test 10.1.10.101`). Anything else is
 NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 
 ## Verbs
@@ -98,6 +98,7 @@ NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 | `remove <NNN>` | `--yes` | `gw peer remove`, stops and deletes the container, deletes `~/.mpd-virt/<NNN>/` and the VM's pinned host key. Keeps the root CA. |
 | `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe. Green when up and registered with gw. |
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
+| `gw <command…>` | — | Runs `gw <command…>` in `mpd-gw`, e.g. `mpd-virt gw server add git.mpd.test 10.1.10.101`, `gw server list`, `gw peer list`. |
 | `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does and the gateway (`mpd-gw`, `mpd-dummy`, `mpd-gw-state`, the networks; images stay), wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `assets/`, `installers/`), strips the ssh-config block, lists the follow-ups (Keychain, `/etc/resolver/mpd.test`, `container image prune`, binary). |
 
 After `create`, the Mac trusts the root CA once:

@@ -42,7 +42,7 @@ System Keychain. Then `ssh mpd-141` lands where you work — follow
 [mpd's usage](https://github.com/mutms/mpd/blob/main/docs/usage.md) — and
 the portal is at `https://141.mpd.test/`.
 
-Verbs: `create start stop update remove list ca uninstall`.
+Verbs: `create start stop update remove list ca gw uninstall`.
 `mpd-virt --help` for the surface, [AGENTS.md](AGENTS.md) for the details.
 
 ## Documentation
