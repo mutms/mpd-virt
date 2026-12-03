@@ -59,6 +59,11 @@ RUN set -eux; \
 # avahi needs MULTICAST on the VM's link; see the file.
 COPY --chmod=644 avahi-multicast.conf /etc/systemd/system/avahi-daemon.service.d/10-multicast.conf
 
+# The runtime mounts /dev/shm at 64 MB (Apple and podman alike), too small
+# for Chromium (Behat, screenshots). systemd-remount-fs applies this line at
+# boot, giving it half the VM's memory as on an ordinary Debian install.
+RUN echo 'tmpfs /dev/shm tmpfs defaults,nosuid,nodev,size=50% 0 0' >> /etc/fstab
+
 # OCI images carry no /etc/hosts (the build leaves an empty root-only
 # placeholder); mpd keeps its DNS records there, so ship a real one.
 COPY --chmod=644 hosts /etc/hosts
