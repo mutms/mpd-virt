@@ -33,7 +33,13 @@ copied in), like mdl-demo:
 - `gateway/container/`: multi-stage Containerfile (pinned upstream Go) and
   `gw-init`, which applies `.254`, sysctls, nftables, wireguard-go (key on
   the volume) and dnsmasq on every start, then execs `gw`.
-- `gateway/go/`: the `gw` daemon (later: VM registry, web UI).
+- `gateway/go/`: the `gw` daemon (later: web UI). VM registration, run by
+  mpd-virt via `container exec mpd-gw`: `gw pubkey`, `gw peer add NNN
+  PUBKEY`, `gw peer remove NNN`, `gw peer list`. A peer is a file on the
+  volume; gw puts it on wg0 (allowed-ips `10.162.0.NNN/32` +
+  `10.163.NNN.0/24`, no endpoint), routes the subnet into wg0 and forwards
+  `NNN.mpd.test` to the VM's dnsmasq at `10.163.NNN.1`. Re-applied on start.
+- After a gw restart a VM's tunnel recovers by itself within ~20 s (rehandshake).
 
 The developer starts the gateway first. mpd-virt lists running containers
 and stops with a pointer to `start.sh` if `mpd-gw` is not among them; it
@@ -87,3 +93,8 @@ Findings that shape the code:
   everything on every start. Interface lookup by subnet takes the first
   match (`.254` adds a second).
 - VMs on mpdnet reach the Mac (`.1`) but not mpdgw `.254`.
+
+## Open
+
+- Mac: does `route add 10.163.0.0/16 10.162.1.254` survive a gw restart?
+  On podman the mpdgw bridge goes away with gw, taking the route with it.

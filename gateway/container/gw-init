@@ -1,0 +1,73 @@
+#!/bin/sh
+# Entrypoint of the mpd-gw container. A restart loses every runtime setting,
+# so all of it is applied here on every start, then gw takes over as PID 1.
+set -eu
+
+mpdgw=10.162.1.0/24
+mpdnet=10.162.2.0/24
+
+# Interface by subnet, not by name: names follow the --network order.
+# First match only: the .254 secondary adds a second line.
+iface() { ip -o -4 addr show to "$1" | head -n1 | cut -d' ' -f2; }
+
+gwif=$(iface $mpdgw)
+netif=$(iface $mpdnet)
+if [ -z "$gwif" ] || [ -z "$netif" ]; then
+    echo "gw-init: needs the mpdgw ($mpdgw) and mpdnet ($mpdnet) networks" >&2
+    exit 1
+fi
+
+echo 1 >/proc/sys/net/ipv6/conf/all/disable_ipv6
+echo 1 >/proc/sys/net/ipv6/conf/default/disable_ipv6
+echo 1 >/proc/sys/net/ipv4/ip_forward
+
+ip addr replace 10.162.1.254/24 dev "$gwif"
+ip route change $mpdgw dev "$gwif" src 10.162.1.254
+ip addr replace 10.162.2.254/24 dev "$netif"
+ip route change $mpdnet dev "$netif" src 10.162.2.254
+# One default route, via mpdgw; podman adds one for every network.
+ip route del default dev "$netif" 2>/dev/null || true
+
+nft -f - <<EOF
+flush ruleset
+table inet gw {
+    chain input {
+        type filter hook input priority 0; policy drop;
+        iif lo accept
+        ct state established,related accept
+        meta l4proto icmp accept
+        iifname "$netif" udp dport 51820 accept
+        iifname "$gwif" ip saddr 10.162.1.1 meta l4proto { tcp, udp } th dport { 53, 80 } accept
+        iifname "wg0" meta l4proto { tcp, udp } th dport 53 accept
+    }
+    chain forward {
+        type filter hook forward priority 0; policy drop;
+        ct state established,related accept
+        iifname "wg0" ip daddr 10.162.0.0/16 drop
+        iifname "wg0" oifname "$gwif" accept
+        iifname "$gwif" ip saddr 10.162.1.1 oifname "wg0" accept
+    }
+}
+table ip nat {
+    chain post {
+        type nat hook postrouting priority srcnat;
+        oifname "$gwif" masquerade
+    }
+}
+EOF
+
+mkdir -p /var/lib/gw
+if [ ! -s /var/lib/gw/wg.key ]; then
+    (umask 077 && wg genkey >/var/lib/gw/wg.key)
+fi
+wireguard-go wg0
+wg set wg0 listen-port 51820 private-key /var/lib/gw/wg.key
+ip addr replace 10.162.0.1/24 dev wg0
+ip link set wg0 mtu 1420 up
+
+mkdir -p /run/gw
+: >/run/gw/dnsmasq-servers
+dnsmasq --listen-address=10.162.0.1 --listen-address=10.162.1.254 --bind-dynamic --no-hosts \
+    --servers-file=/run/gw/dnsmasq-servers --pid-file=/run/gw/dnsmasq.pid
+
+exec /usr/local/bin/gw

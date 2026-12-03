@@ -1,0 +1,44 @@
+# mpd-gw: the gateway between the Mac and the mpd VMs. Built and started by
+# gateway/bin/start.sh, from gateway/ as the build context:
+#   container build -t mpd-gw -f container/Containerfile .
+
+# Stage 1: build gw. Upstream Go from go.dev, never Debian's golang-go;
+# go.mod picks the compiler.
+FROM debian:trixie AS build
+ARG VERSION=dev
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends wget ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pinned with checksums — bump both together.
+ARG GO_VERSION=1.27.4
+RUN set -eux; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        amd64) sha256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 ;; \
+        arm64) sha256=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92 ;; \
+        *) echo "unsupported build architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    wget -qO /tmp/go.tgz "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz"; \
+    echo "$sha256  /tmp/go.tgz" | sha256sum -c --quiet; \
+    tar -C /usr/local -xzf /tmp/go.tgz; \
+    rm /tmp/go.tgz; \
+    ln -s /usr/local/go/bin/go /usr/local/bin/go
+
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath
+COPY go/ /src/
+RUN cd /src && go build -ldflags "-X main.version=$VERSION" -o /out/gw ./cmd/gw
+
+# Stage 2: runtime. No kernel WireGuard in Apple's VM kernel: wireguard-go.
+FROM debian:trixie-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        iproute2 nftables wireguard-tools wireguard-go dnsmasq-base ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD=1
+COPY --from=build /out/gw /usr/local/bin/gw
+COPY container/gw-init /usr/local/sbin/gw-init
+ENTRYPOINT ["/usr/local/sbin/gw-init"]
