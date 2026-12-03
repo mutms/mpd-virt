@@ -142,16 +142,10 @@ func (container) Notes(context.Context, vmid.ID) string { return "" }
 func (container) Managed() bool                         { return true }
 func (container) Deletable() bool                       { return true }
 
-// DefaultContainerImage is the published, pre-baked base image
-// `create --backend=container` runs (built from container/Containerfile):
-// `container run` pulls it, so a fresh VM costs a pull rather than the apt run
-// adoption would otherwise do. The tag is <debian point release>.<build>; bump
-// the build number here when the image is republished because Debian has
-// drifted far enough to slow adoption's package step again (see the
-// Containerfile header). Only the Apple `container` VM is supported;
-// --image overrides it, e.g. for a locally built tag.
+// DefaultContainerImage is the base image `create --backend=container` runs:
+// built locally by container/bin/build.sh, nothing is pulled.
 func DefaultContainerImage() string {
-	return "ghcr.io/mutms/mpd-virt-container-apple:13.8.0" // darwin/Apple `container`
+	return "mpd-vm"
 }
 
 // containerMinVersion is the oldest `container` release create accepts. One

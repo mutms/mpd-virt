@@ -54,7 +54,7 @@ const (
 )
 
 // Normalize maps backends' status words onto State; anything unsettled (a
-// transitional word, libvirt's "shut off") stays unknown so the verb is tried.
+// transitional word) stays unknown so the verb is tried.
 func Normalize(word string) State {
 	switch strings.ToLower(strings.TrimSpace(word)) {
 	case "running", "started": // prlctl / container say running, UTM says started
@@ -73,9 +73,9 @@ func Normalize(word string) State {
 
 // CreateOpts carries what Create needs beyond the id and backend.
 type CreateOpts struct {
-	Image  string // base image to run (container backend), e.g. mpd-virt-container-apple
+	Image  string // base image to run (container backend), e.g. mpd-vm
 	Memory string // memory: container "12g", or a VM RAM like "8g" (utm)
-	CPUs   int    // virtual CPUs (container, utm, libvirt); 0 = the backend's default
+	CPUs   int    // virtual CPUs (container, utm); 0 = the backend's default
 	Disk   string // VM disk size, e.g. "80g" (utm); ignored by the container backend
 	User   string // dev account to seed
 	PubKey string // the public key to authorize, one line ("ssh-ed25519 …")

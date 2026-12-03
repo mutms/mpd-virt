@@ -1,25 +1,22 @@
-# mpd-virt-container-apple — the Apple-container base image mpd-virt adopts as an mpd VM.
-# Debian Trixie with systemd as PID 1 under plain `container run` (needs
-# `--cap-add ALL`; hostname comes from --name).
+# mpd-vm — the base image mpd-virt runs as an mpd VM, with mpd already built
+# at /opt/mpd. Built by container/bin/build.sh, which puts the mpd tree into
+# the build context. Debian Trixie with systemd as PID 1 under plain
+# `container run` (needs `--cap-add ALL`; hostname comes from --name).
 
 FROM debian:trixie
 
-# TODO(release): pin to a reviewed commit before the first public release
-# (see bootstrapRef in go/internal/cli/adopt.go). Tracks main during
-# development; rebuild the image when 20-install-software.sh changes upstream.
-ARG MPD_BOOTSTRAP_REF=main
-
 ARG VERSION
-LABEL org.opencontainers.image.version="${VERSION}" \
-      org.opencontainers.image.source="https://github.com/mutms/mpd-virt"
+LABEL org.opencontainers.image.version="${VERSION}"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends sudo wget ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# mpd's package list (the slow layer; keep it separate).
-RUN wget -qO- "https://raw.githubusercontent.com/mutms/mpd/${MPD_BOOTSTRAP_REF}/bootstrap/20-install-software.sh" | bash \
-    && rm -rf /var/lib/apt/lists/*
+# mpd's package list (the slow layer; only the script, so editing the rest
+# of mpd does not redo it).
+COPY mpd/bootstrap/20-install-software.sh /tmp/20-install-software.sh
+RUN bash /tmp/20-install-software.sh \
+    && rm -rf /var/lib/apt/lists/* /tmp/20-install-software.sh
 
 # What an OCI base lacks and a real Debian VM has from the installer:
 # systemd as PID 1, the user-session stack, sshd.
@@ -57,6 +54,11 @@ RUN set -eux; \
       'ExecStartPre=/usr/bin/ssh-keygen -A' \
       'ExecStartPre=/usr/sbin/sshd -t' \
       > /etc/systemd/system/ssh.service.d/10-hostkeys.conf
+
+# mpd itself, built. Owned by root here; create hands /opt/mpd to the dev
+# user, as bootstrap/30-mpd-build.sh would have.
+COPY mpd/ /opt/mpd/
+RUN make -C /opt/mpd install
 
 STOPSIGNAL SIGRTMIN+3
 ENTRYPOINT ["/sbin/init"]

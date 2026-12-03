@@ -22,7 +22,7 @@ func TestNormalize(t *testing.T) {
 		"absent":    StateAbsent,
 		"starting":  StateUnknown,
 		"stopping":  StateUnknown,
-		"shut off":  StateUnknown, // libvirt's word for off — deliberately unknown
+		"shut off":  StateUnknown, // an unrecognized word — deliberately unknown
 		"":          StateUnknown,
 	} {
 		if got := Normalize(word); got != want {

@@ -9,12 +9,9 @@ import (
 	"github.com/mutms/mpd-virt/go/internal/ca"
 )
 
-// reportCATrustStore is the non-macOS placeholder: the OS trust store and its
-// removal command differ per platform (update-ca-certificates on Debian, etc.)
-// and are not wired yet. Only the macOS Keychain step is automated today; this
-// keeps a Linux/other build honest rather than printing keychain instructions
-// that do not apply.
+// reportCATrustStore outside macOS: only the podman dev VM (dev/) builds
+// mpd-virt there, and it has no Keychain to point at.
 func reportCATrustStore(_ context.Context) {
 	fmt.Printf("  • OS trust store: if you added the %q to it, remove it there "+
-		"(mechanism is platform-specific and not automated here yet).\n", ca.RootCommonName)
+		"(not automated outside macOS).\n", ca.RootCommonName)
 }

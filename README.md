@@ -1,6 +1,6 @@
-# mpd-virt
+# mpd-virt — Moodle plugin development in Apple containers
 
-Host-side (macOS or Linux) orchestrator for [mpd](https://github.com/mutms/mpd) — the
+macOS orchestrator for [mpd](https://github.com/mutms/mpd) — the
 Moodle development VMs. `mpd-virt` creates or adopts
 a Debian VM, bootstraps it over SSH, issues its certificates, and wires up
 reachability so `https://*.mpd.test` works from your machine.
@@ -13,7 +13,7 @@ helper), [mudev](https://github.com/mutms/mudev) (Moodle recipes).
 
 You need Go (any version — go.mod picks the compiler) and an SSH keypair. What you *manage* is a Debian
 Trixie VM, and it can live **anywhere mpd-virt can reach over SSH** — a VM on
-your Mac (Apple `container`, UTM, Parallels), a KVM VM on a Linux box, a
+your Mac (Apple `container`, UTM, Parallels), a
 Proxmox VM, a cloud instance, or bare metal. SSH (tcp/22) is all that is
 required; WireGuard (udp/51820) reachable too is recommended, it is what
 mpd-proxy's transparent `*.mpd.test` overlay uses.
@@ -95,10 +95,6 @@ find it:
 - [AGENTS.md](AGENTS.md) — the detailed reference: verbs, backends, VM
   identity, registry and state layout, code map
 - [docs/security.md](docs/security.md) — trust model, why two CAs, CA backup
-- [docs/lan-servers.md](docs/lan-servers.md) — certificates for non-VM LAN
-  machines
-- [docs/utm.md](docs/utm.md), [docs/libvirt.md](docs/libvirt.md),
-  [docs/proxmox.md](docs/proxmox.md) — backend setup
 - [container/README.md](container/README.md) — the base image
 
 

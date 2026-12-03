@@ -44,12 +44,6 @@ func updateCmd() *cobra.Command {
 				return err
 			}
 
-			// Refresh the LAN names before the update runs: --vm-upgrade
-			// re-runs `mpd --vm-setup`, which republishes whatever file is
-			// on the VM by then — so the push costs nothing extra here.
-			if _, err := pushLanHosts(cmd.Context(), t); err != nil {
-				fmt.Printf("  ⚠ LAN hosts push failed: %v\n    run `mpd-virt server sync %s` afterwards\n", err, id.String())
-			}
 			syncAssets(cmd.Context(), t, id.String())
 			syncInstallers(cmd.Context(), t, e.Backend, id.String())
 			syncEnv(cmd.Context(), t, id.String())

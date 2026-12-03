@@ -87,10 +87,10 @@ var fixedArch = map[string]string{
 // optional `arch` key in ~/.mpd-virt/backends/<backend>.json.
 //
 // Backends that can only be one architecture ignore the key. For the rest —
-// proxmox, libvirt, generic — it is a property of the machine the VMs run
-// on, not of mpd, so it lives beside that backend's other settings. Unset
-// means amd64: it is what a server and a Linux workstation still usually
-// are, and an arm64 host is the deliberate case worth writing down.
+// proxmox, generic — it is a property of the machine the VMs run on, not of
+// mpd, so it lives beside that backend's other settings. Unset means amd64:
+// it is what a server still usually is, and an arm64 host is the deliberate
+// case worth writing down.
 func BackendArch(backend string) (string, error) {
 	if a, ok := fixedArch[backend]; ok {
 		return a, nil

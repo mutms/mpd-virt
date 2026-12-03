@@ -14,7 +14,7 @@ import (
 func Root(version string) *cobra.Command {
 	root := &cobra.Command{
 		Use:     "mpd-virt",
-		Short:   "Provision and adopt mpd environments on macOS",
+		Short:   "Moodle plugin development in Apple containers",
 		Version: version,
 		// mpd-virt prints its own errors from main; cobra should not
 		// re-print them or dump usage on a runtime failure.
@@ -33,7 +33,6 @@ func Root(version string) *cobra.Command {
 	root.AddCommand(removeCmd())
 	root.AddCommand(listCmd())
 	root.AddCommand(updateCmd())
-	root.AddCommand(serverCmd())
 	root.AddCommand(caCmd())
 	root.AddCommand(uninstallCmd())
 	return root

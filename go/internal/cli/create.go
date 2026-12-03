@@ -25,9 +25,8 @@ func createCmd() *cobra.Command {
 		Short: "Create a fresh VM from its backend's base image and adopt it",
 		Long: "Creates a fresh VM on its backend and adopts it. Backends: container\n" +
 			"(Apple container, base image --image), utm (Debian cloud image,\n" +
-			"--memory, --cpus, --disk), proxmox (full clone of the mpd-template VM,\n" +
-			"template_vmid in backends/proxmox.json) and libvirt (KVM on a Linux host, Debian\n" +
-			"cloud image, --memory, --disk). parallels VMs are created by hand and adopted.",
+			"--memory, --cpus, --disk) and proxmox (full clone of the mpd-template VM,\n" +
+			"template_vmid in backends/proxmox.json). parallels VMs are created by hand and adopted.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := vmid.Parse(args[0])
@@ -74,9 +73,9 @@ func createCmd() *cobra.Command {
 	cmd.Flags().StringVar(&username, "username", defaultUser(), "dev user to create on the VM")
 	cmd.Flags().StringVar(&backendFlag, "backend", "", "platform to create on ("+backend.List()+") — required unless default_backend is set in config.json")
 	cmd.Flags().StringVar(&image, "image", backends.DefaultContainerImage(), "base image to run — container backend")
-	cmd.Flags().StringVar(&memory, "memory", "12g", "memory: container --memory, or VM RAM (utm, libvirt)")
-	cmd.Flags().IntVar(&cpus, "cpus", 0, "virtual CPUs — container, utm, libvirt (default: utm 6, libvirt 4, container its own configured default)")
-	cmd.Flags().StringVar(&disk, "disk", "", "VM disk size for utm/libvirt, e.g. 80g (default 80g; ignored by container)")
+	cmd.Flags().StringVar(&memory, "memory", "12g", "memory: container --memory, or VM RAM (utm)")
+	cmd.Flags().IntVar(&cpus, "cpus", 0, "virtual CPUs — container, utm (default: utm 6, container its own configured default)")
+	cmd.Flags().StringVar(&disk, "disk", "", "VM disk size for utm, e.g. 80g (default 80g; ignored by container)")
 	cmd.Flags().StringVar(&pubkeyPath, "pubkey", "", "public key to authorize (default ~/.ssh/id_ed25519.pub, then id_rsa.pub)")
 	return cmd
 }

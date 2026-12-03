@@ -52,6 +52,16 @@ The developer starts the gateway first. mpd-virt lists running containers
 and stops with a pointer to `start.sh` if `mpd-gw` is not among them; it
 never builds, starts or configures the gateway itself.
 
+## mpd-virt gw, mpd-virt cert (planned)
+
+Replace the dropped `server` verb:
+
+- `mpd-virt gw server add <name> <ip>`: a static DNS record in gw
+  (`container exec mpd-gw gw dns add …`, kept on gw's volume).
+- `mpd-virt cert <name>… [--ip <addr>]`: an arbitrary leaf certificate from
+  the root CA (which stays on the Mac), written as `cert.pem` + `key.pem`
+  to the current directory. Stateless.
+
 ## VMs
 
 `mpd-virt create` defaults: `--memory 12g --cpus 8` (macOS). Linux tests
@@ -59,10 +69,15 @@ pass lower values (`--memory 2g --cpus 2`).
 
 ## Images
 
-No published images; no registry account needed. The gateway image is built
-by `gateway/bin/start.sh`; mpd-virt builds the VM base image if missing.
-Remove: `container/github-publish.sh`, the `ghcr.io/mutms/...` default image
-and the publish/login steps in `container/README.md`.
+No published images; no registry account needed. Both are built by scripts
+the developer runs:
+
+- `gateway/bin/start.sh` builds `mpd-gw`.
+- `container/bin/build.sh` builds `mpd-vm`: mpd's packages plus mpd built
+  at `/opt/mpd`, taken from the sibling `../mpd` working tree as is
+  (uncommitted changes included) or GitHub `main` without one.
+  `mpd-virt create` runs `mpd-vm` and stops with a pointer to the script
+  if it is missing.
 
 ## Host integration (route, DNS, CA trust)
 

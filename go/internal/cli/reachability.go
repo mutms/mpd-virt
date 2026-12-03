@@ -188,17 +188,6 @@ func startCmd() *cobra.Command {
 			if err := t.CheckReachable(cmd.Context()); err != nil {
 				return err
 			}
-			// LAN names, before reachability rather than after: a changed
-			// file republishes via `mpd --vm-setup`, which restarts wg0 and
-			// would drop the mpd-proxy peer added below. Unchanged — the
-			// usual case — this is one remote sha256sum and nothing else.
-			// Best-effort: a VM that came up fine should not fail to start
-			// over a hosts file.
-			if changed, err := syncLanHosts(cmd.Context(), t); err != nil {
-				fmt.Printf("  ⚠ LAN hosts sync failed: %v\n    run `mpd-virt server sync %s`\n", err, id.String())
-			} else if changed {
-				pass("LAN service names republished")
-			}
 			// Assets are deliberately NOT re-pushed here: they overlay into
 			// /opt/mpd/assets at adoption and survive reboots, so the frequent
 			// `start` skips the trip — edit-and-repush is `mpd-virt update`.

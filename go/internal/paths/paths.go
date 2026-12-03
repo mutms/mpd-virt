@@ -46,9 +46,6 @@ func BackendConfig(name string) string { return filepath.Join(BackendsDir(), nam
 // mpd-virt generates, not what you edit.
 func Config() string { return filepath.Join(Root(), "config.json") }
 
-// Servers is ~/.mpd-virt/servers — LAN service registry (one dir per host).
-func Servers() string { return filepath.Join(Root(), "servers") }
-
 // Assets is ~/.mpd-virt/assets — the developer's own tools and files,
 // overlaid onto mpd's own tree at /opt/mpd/assets on every VM (vm/bin on
 // PATH, like mpd's own tools). Optional: absent means
@@ -66,10 +63,6 @@ func Installers() string { return filepath.Join(Root(), "installers") }
 // InstallersFor is the directory pushed to a VM of the given architecture.
 func InstallersFor(arch string) string { return filepath.Join(Installers(), arch) }
 
-// LanHosts is ~/.mpd-virt/conf/lan-hosts — the rendered hosts(5) file that
-// `server sync` pushes into every VM so containers resolve LAN names too.
-func LanHosts() string { return filepath.Join(Conf(), "lan-hosts") }
-
 // VMEnv is the developer's own general environment file, pushed into every
 // VM at /var/lib/mpd/env/vm.env and sourced into its shells (ambient env,
 // not an mpd.env config layer). Optional, like Assets: an absent file means
@@ -86,12 +79,6 @@ func CloudImages() string { return filepath.Join(Conf(), "cloud-images") }
 // UTMStaging is ~/.mpd-virt/conf/utm-staging/<name> — where a UTM VM's disk
 // + cidata seed are built before UTM imports them into its own bundle.
 func UTMStaging(name string) string { return filepath.Join(Conf(), "utm-staging", name) }
-
-// LibvirtDir is /var/lib/mpd-virt/<name> — a libvirt VM's disk + cidata
-// seed. Not under ~/.mpd-virt: qemu runs as libvirt-qemu and a Debian home
-// is 0700, so it could not open anything there. Created once by hand
-// (docs/libvirt.md), dev-user-owned.
-func LibvirtDir(name string) string { return filepath.Join("/var/lib/mpd-virt", name) }
 
 // ProxySocket is ~/.mpd-virt/proxy/socket — mpd-proxy's control socket.
 // mpd-proxy creates the proxy/ dir (user-owned, 0700) and binds the socket
