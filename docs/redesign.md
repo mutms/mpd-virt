@@ -421,7 +421,7 @@ curl -sI https://101.mpd.test/
 Remove (separately, after the browser checks):
 
 ```sh
-mpd-virt remove 101 --full --yes
+mpd-virt remove 101 --yes
 container ls -a
 ```
 

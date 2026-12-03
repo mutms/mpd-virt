@@ -15,130 +15,62 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// removeCmd un-adopts a VM: it wipes the host-side bookkeeping — overlay
-// peer, ssh-config block, registry entry, pinned host key, per-VM CA — and
-// powers the VM off, but never deletes it — unless --full, which also
-// destroys the hypervisor object (what `create` makes: Apple containers,
-// UTM and proxmox VMs — the inverse of create). Powering off is a convenience:
-// a running Apple container refuses `container rm`, so leaving it up just
-// forces a `stop` before the delete. Destroying the VM stays the
-// hypervisor's call (UTM, `container delete`, the Proxmox UI) — a stopped
-// VM is still re-adoptable, and that split is what makes rebuilds clean:
-// re-image the VM however you like, `remove`, then `adopt` again — which
-// records the new host key as a deliberate first contact and reprovisions
-// the certificates under a fresh per-VM CA.
+// removeCmd deletes a VM: unregisters it from gw, stops and deletes its
+// container, and wipes its host-side state — ssh-config block, registry
+// entry, pinned host key, per-VM CA. The root CA survives.
 //
-// Still guarded by typing the VM name (or --yes): removing the pin and the
-// per-VM CA is a trust decision — the next adoption will believe whatever
-// answers at the address — so it should never happen by a slip of the id.
+// Guarded by typing the VM name (or --yes): the VM and everything in it go.
 func removeCmd() *cobra.Command {
-	var assumeYes, full bool
+	var assumeYes bool
 	cmd := &cobra.Command{
 		Use:     "remove <NNN>",
 		Aliases: []string{"delete", "rm"},
-		Short:   "Un-adopt a VM: wipe host-side state (pin, CA, ssh-config, overlay) and power it off",
-		Long: "Wipes everything mpd-virt holds for the VM on this Mac: detaches it\n" +
-			"from the mpd-proxy overlay, strips its ~/.ssh/config block, and\n" +
-			"removes ~/.mpd-virt/<NNN>/ — the registry entry, the pinned ssh host\n" +
-			"key, and the per-VM CA. It also powers the VM off (a no-op for\n" +
-			"generic) so its hypervisor object can be deleted right after — a\n" +
-			"running Apple container refuses `container rm`. The VM is only\n" +
-			"stopped, never deleted: destroying it belongs to the hypervisor\n" +
-			"(UTM, `container delete`, the Proxmox UI), and a stopped VM stays\n" +
-			"re-adoptable. The root CA under ~/.mpd-virt/conf/ survives too\n" +
-			"(uninstall's job). --full goes one step further and deletes the VM\n" +
-			"itself (Apple containers, UTM and proxmox VMs, disks\n" +
-			"included)\n" +
-			"— the inverse of `create`.\n\n" +
-			"This is how a rebuilt VM comes back: re-image it, `remove`, then\n" +
-			"`adopt` — the new host key is recorded as a deliberate first\n" +
-			"contact and the certificates are reprovisioned under a fresh per-VM\n" +
-			"CA, chained to the same trusted root.\n\n" +
-			"Requires typing the VM name (mpd-<NNN>) to confirm, or --yes to\n" +
-			"skip the prompt.",
+		Short:   "Delete a VM and everything mpd-virt holds for it",
+		Long: "Unregisters the VM from mpd-gw, stops and deletes its container, strips\n" +
+			"its ~/.ssh/config block and removes ~/.mpd-virt/<NNN>/ (registry entry,\n" +
+			"pinned ssh host key, per-VM CA). The root CA survives. A VM created\n" +
+			"again at the same number is a clean first contact.\n\n" +
+			"Requires typing the VM name (mpd-<NNN>) to confirm, or --yes.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := vmid.Parse(args[0])
 			if err != nil {
 				return err
 			}
-			// The registry entry is informational here: print what is known,
-			// but clean up regardless, so a half-removed VM clears on re-run.
-			e, loadErr := registry.Load(id)
-			if full && loadErr != nil {
-				return fmt.Errorf("%s has no registry entry, so its backend is unknown — --full needs one", id.Name())
-			}
-			if full && !backend.Deletable(backend.Backend(e.Backend)) {
-				return fmt.Errorf("--full can delete Apple containers, UTM and proxmox VMs only; %s is a %s VM — delete it in its hypervisor after `remove`", id.Name(), e.Backend)
-			}
-			if loadErr == nil && full {
-				fmt.Printf("remove --full %s  (backend=%s, ip=%s) — DELETES the VM and its disk\n",
-					id.Name(), e.Backend, e.IP)
-			} else if loadErr == nil {
-				fmt.Printf("remove %s  (backend=%s, ip=%s) — powers the VM off, but never deletes it\n",
-					id.Name(), e.Backend, e.IP)
-			} else {
-				fmt.Printf("remove %s — no registry entry; clearing whatever host-side state remains\n", id.Name())
-			}
+			fmt.Printf("remove %s — DELETES the VM and its disk\n", id.Name())
 			if !assumeYes && !confirmWord(id.Name()) {
 				fmt.Println("aborted — nothing changed")
 				return nil
 			}
 
-			// 1. Unregister from the gateway (best-effort; gw may be down).
+			// Best-effort: gw may be down.
 			if err := gw.RemovePeer(cmd.Context(), id); err == nil {
 				pass("unregistered from " + gw.Name)
 			}
-			// 2. Power the VM off, so its hypervisor object can be deleted
-			//    right after — a running Apple container refuses `container
-			//    rm`. Best-effort and backend-aware (a no-op for generic,
-			//    power off for the local hypervisors, graceful shutdown for
-			//    proxmox); it stays *stopped*, never deleted, so a re-adopt
-			//    can still bring it back. Needs the backend from the registry,
-			//    so it is skipped when there is no entry left to read it from.
-			//    Skipped under --full too, except for Apple containers: utm,
-			//    proxmox deletes hard-stop the VM themselves, and a
-			//    graceful shutdown of disks about to be destroyed is a wait
-			//    for nothing.
-			if loadErr == nil && (!full || backend.Backend(e.Backend) == backends.Container) {
-				if err := backend.Stop(cmd.Context(), cmd.OutOrStdout(), id, backend.Backend(e.Backend)); err != nil {
-					fmt.Printf("  ⚠ could not power %s off: %v (continuing)\n", id.Name(), err)
+			// A running container refuses delete, so stop it first. Before
+			// the registry goes, so a failure here leaves a re-runnable state.
+			if backend.PowerState(cmd.Context(), id, backends.Container) != string(backend.StateAbsent) {
+				if err := backend.Stop(cmd.Context(), cmd.OutOrStdout(), id, backends.Container); err != nil {
+					fmt.Printf("  ⚠ could not stop %s: %v (continuing)\n", id.Name(), err)
 				}
-			}
-			// 2b. --full: destroy the hypervisor object, now that it is
-			//     stopped. Before the registry goes, so a failure here leaves
-			//     a re-runnable state (the backend is still on file).
-			if full {
-				if err := backend.Delete(cmd.Context(), cmd.OutOrStdout(), id, backend.Backend(e.Backend)); err != nil {
+				if err := backend.Delete(cmd.Context(), cmd.OutOrStdout(), id, backends.Container); err != nil {
 					return err
 				}
 				pass("VM deleted")
 			}
-			// 3. Strip the ssh-config block.
 			if err := sshconfig.Strip(id); err != nil {
 				return fmt.Errorf("ssh config: %w", err)
 			}
 			pass("~/.ssh/config block removed")
-			// 4. Remove ~/.mpd-virt/<NNN>/ — registry entry, pinned host key,
-			//    per-VM CA. The root CA under conf/ survives for re-adoption.
 			if err := registry.Remove(id); err != nil {
 				return fmt.Errorf("registry: %w", err)
 			}
 			pass("~/.mpd-virt/" + id.String() + "/ removed (registry, pinned host key, per-VM CA; the root CA survives)")
-
-			fmt.Printf("\n✓ %s removed.", id.Name())
-			if full {
-				fmt.Printf("  Create again with: mpd-virt create %s\n", id.String())
-			} else if loadErr == nil {
-				fmt.Printf("  The stopped container is kept; delete it with: container delete %s\n", id.Name())
-			} else {
-				fmt.Println()
-			}
+			fmt.Printf("\n✓ %s removed.\n", id.Name())
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&assumeYes, "yes", false, "skip the typed confirmation")
-	cmd.Flags().BoolVar(&full, "full", false, "also delete the VM itself (Apple containers, UTM and proxmox VMs)")
 	return cmd
 }
 

@@ -88,7 +88,7 @@ rewrites dnsmasq's per-zone servers.
 | `start <NNN>` | `--username=` | Starts the VM (a no-op if running), records its address, refreshes env and authorized keys, re-runs `gw peer add` and restarts `wg-quick@wg0` — so after a gw restart, `start` reconnects a running VM at once — then checks as `create` does. |
 | `stop <NNN>` | — | `sudo systemctl poweroff` in the guest and waits until the container is stopped; `container stop --time 30` if the guest is unreachable. Stays registered with gw. |
 | `update <NNN>` | `--username=` | Refreshes assets, installers, env, OCI mirror, authorized keys; runs mpd's bootstrap step 20 from GitHub and `mpd --vm-upgrade`; reconnects to gw and checks. |
-| `remove <NNN>` | `--yes --full` | `gw peer remove`, stops the VM, strips its ssh-config block, deletes `~/.mpd-virt/<NNN>/`. Deletes the container only with `--full`. Keeps the root CA. |
+| `remove <NNN>` | `--yes` | `gw peer remove`, stops and deletes the container, strips its ssh-config block, deletes `~/.mpd-virt/<NNN>/`. Keeps the root CA. |
 | `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe. Green when up and registered with gw. |
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
 | `uninstall` | `--yes` | Stops every VM (kept), wipes `~/.mpd-virt` except the root CA and `vm.env`, strips ssh-config blocks, lists the follow-ups. |
@@ -240,5 +240,5 @@ podman, to develop mpd-virt and gw without a Mac:
 - `make build test vet fmt-check lint-shell`
 - End to end (Mac, or the Linux emulation): `gateway/bin/start.sh`,
   `container/bin/build.sh`, `mpd-virt create <NNN>`, then `list`, `stop`,
-  `start`, `remove --full`.
+  `start`, `remove`.
 - Keep changes scoped; update the owning doc when behavior moves.
