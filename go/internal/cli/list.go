@@ -85,9 +85,9 @@ const (
 	ansiReset = "\033[0m"
 )
 
-// overlayVMs is the set of VM ids registered with gw, one query for the
+// gwPeers is the set of VM ids registered with gw, one query for the
 // whole listing. A var so tests can substitute it.
-var overlayVMs = func() map[string]bool {
+var gwPeers = func() map[string]bool {
 	return gw.Peers(context.Background())
 }
 
@@ -110,9 +110,9 @@ func headerLine() string {
 
 // renderRow formats one VM's row and paints it green only when the VM is
 // both reachable (SSH up) and registered with gw — the VMs whose sites work.
-func renderRow(e registry.Entry, ssh string, onOverlay, color bool) string {
+func renderRow(e registry.Entry, ssh string, onGW, color bool) string {
 	row := fmt.Sprintf(listRow, e.ID.String(), e.ID.Name(), e.IP, ssh)
-	if color && onOverlay && ssh == sshUp {
+	if color && onGW && ssh == sshUp {
 		return ansiGreen + strings.TrimSuffix(row, "\n") + ansiReset + "\n"
 	}
 	return row
@@ -121,26 +121,26 @@ func renderRow(e registry.Entry, ssh string, onOverlay, color bool) string {
 func printListTable(ctx context.Context, entries []registry.Entry) {
 	fmt.Print(headerLine())
 	probes := probeRows(ctx, entries)
-	onOverlay := overlayVMs()
+	onGW := gwPeers()
 	color := colorEnabled()
 	for i, e := range entries {
-		fmt.Print(renderRow(e, probes[i], onOverlay[e.ID.String()], color))
+		fmt.Print(renderRow(e, probes[i], onGW[e.ID.String()], color))
 	}
 }
 
 func printListJSON(ctx context.Context, entries []registry.Entry) error {
 	probes := probeRows(ctx, entries)
-	onOverlay := overlayVMs()
+	onGW := gwPeers()
 	type row struct {
-		ID      string `json:"id"`
-		Name    string `json:"name"`
-		IP      string `json:"ip"`
-		SSH     string `json:"ssh"`
-		Overlay bool   `json:"overlay"`
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		IP   string `json:"ip"`
+		SSH  string `json:"ssh"`
+		GW   bool   `json:"gw"`
 	}
 	rows := make([]row, 0, len(entries))
 	for i, e := range entries {
-		rows = append(rows, row{e.ID.String(), e.ID.Name(), e.IP, probes[i], onOverlay[e.ID.String()]})
+		rows = append(rows, row{e.ID.String(), e.ID.Name(), e.IP, probes[i], onGW[e.ID.String()]})
 	}
 	b, err := json.MarshalIndent(rows, "", "  ")
 	if err != nil {
@@ -167,5 +167,5 @@ func sshState(ctx context.Context, ip string) string {
 
 // sshUp is the SSH column's one "reachable now" value — the dial answered.
 // Every other value (down, ?, stopped, absent) means not reachable,
-// and only a reachable VM earns the overlay-green highlight.
+// and only a reachable VM earns the green highlight.
 const sshUp = "up"

@@ -31,7 +31,7 @@ RUN apt-get update \
     # A host key is a secret and identifies one VM, so the image ships
     # none: installing openssh-server generates a set, which would
     # otherwise be the same key in every VM built from this tag — the key
-    # adopt pins as that VM's identity. The drop-in below makes each VM
+    # create pins as that VM's identity. The drop-in below makes each VM
     # its own on first boot.
     && rm -f /etc/ssh/ssh_host_*
 

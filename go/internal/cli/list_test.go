@@ -32,16 +32,16 @@ func TestRenderRow(t *testing.T) {
 		t.Errorf("coloured row has an interior newline: %q", green)
 	}
 	for _, tc := range []struct {
-		name              string
-		ssh               string
-		onOverlay, colour bool
+		name         string
+		ssh          string
+		onGW, colour bool
 	}{
 		{"not registered", "up", false, true},
 		{"colour off", "up", true, false},
 		{"stopped but registered", "stopped", true, true},
 		{"down but registered", "down", true, true},
 	} {
-		if got := renderRow(e, tc.ssh, tc.onOverlay, tc.colour); strings.Contains(got, "\033[") {
+		if got := renderRow(e, tc.ssh, tc.onGW, tc.colour); strings.Contains(got, "\033[") {
 			t.Errorf("%s: row should be uncoloured, got %q", tc.name, got)
 		}
 	}

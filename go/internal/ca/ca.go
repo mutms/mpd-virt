@@ -44,7 +44,7 @@ const (
 	RootCommonName = "mpd Root CA"
 	rootValidDays  = 365 // macOS caps user-root lifetimes; annual rotation.
 	vmMaxDays      = 397 // leaf ceiling; nothing may outlive its issuer.
-	leafMaxDays    = 397 // LAN service leaf ceiling; matches the macOS 398-day cap.
+	leafMaxDays    = 397 // leaf ceiling; matches the macOS 398-day cap.
 	keyBits        = 4096
 	leafKeyBits    = 2048 // leaves live on other machines; 2048 is plenty and cheaper.
 )
@@ -173,8 +173,9 @@ Make a new one: delete %s, and remove "%s" from the System Keychain`,
 
 // IssueLeaf issues a server-auth leaf for sans (DNS names only), signed
 // directly by the root CA on this Mac and written to certPath/keyPath. The
-// first SAN becomes the CN. Used for LAN service hosts (forge.mpd.test, …):
-// the signing key already lives here, so a per-host intermediate would only
+// first SAN becomes the CN. For names served outside the VMs — the planned
+// web panel (www.mpd.test, docs/panel.md), a LAN server named with
+// `gw server add`. No caller yet. The signing key already lives here, so a per-host intermediate would only
 // add a chain hop and another file to install without protecting anything.
 //
 // DNS SANs only, deliberately: the root name-constrains dNSName to mpd.test,

@@ -8,10 +8,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// caCmd inspects and exports the mpd root CA. Its one job today is `export`
-// — writing the root's public certificate somewhere it can be installed in
-// a LAN host's trust store, so that host trusts the leaves `server cert`
-// issues.
+// caCmd exports the mpd root CA's public certificate, for a trust store
+// mpd-virt does not handle itself (a browser with its own, another device).
 func caCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ca",
@@ -27,7 +25,7 @@ func caExportCmd() *cobra.Command {
 	var path string
 	cmd := &cobra.Command{
 		Use:   "export",
-		Short: "Print the root CA's public certificate (for a LAN host's trust store)",
+		Short: "Print the root CA's public certificate (for another trust store)",
 		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, args []string) error { return caExport(path) },
 	}

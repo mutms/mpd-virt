@@ -16,7 +16,7 @@ Working plan for the `nextgen` branch (Apple `container` only + gw container).
 | WireGuard tunnel | `10.162.0.0/24`: gw `10.162.0.1`, VM NNN `10.162.0.<NNN>` |
 | Mac route | `10.163.0.0/16 via 10.162.1.254` |
 | Mac DNS for `mpd.test` | `10.162.1.254` (dnsmasq in gw) |
-| gw UI / proxy | `10.162.1.254` |
+| gw status page | `10.162.1.254:80` |
 | Mac → VM ssh | `mpd-<NNN>.local` (avahi on mpdnet) |
 
 VMs see only gw's mpdnet `.254` (WireGuard); Mac-facing gw services listen
@@ -33,7 +33,7 @@ copied in), like mdl-demo:
 - `gateway/container/`: multi-stage Containerfile (pinned upstream Go) and
   `gw-init`, which applies `.254`, sysctls, nftables, wireguard-go (key on
   the volume) and dnsmasq on every start, then execs `gw`.
-- `gateway/go/`: the `gw` daemon (later: web UI). VM registration, run by
+- `gateway/go/`: the `gw` daemon. VM registration, run by
   mpd-virt via `container exec mpd-gw`: `gw pubkey`, `gw peer add NNN
   PUBKEY`, `gw peer remove NNN`, `gw peer list`; `gw server add NAME IP`
   (and `remove`, `list`) names a LAN machine under `mpd.test`. A peer is a file on the
@@ -51,17 +51,17 @@ copied in), like mdl-demo:
 
 The developer starts the gateway first. mpd-virt lists running containers
 and stops with a pointer to `start.sh` if `mpd-gw` is not among them; it
-never builds, starts or configures the gateway itself.
+never builds, starts or configures the gateway itself (`uninstall` deletes
+it).
 
-## mpd-virt gw, mpd-virt cert (planned)
+## mpd-virt gw, mpd-virt cert
 
-Replace the dropped `server` verb:
-
-- `mpd-virt gw server add <name> <ip>`: a static DNS record in gw
-  (`container exec mpd-gw gw dns add …`, kept on gw's volume).
-- `mpd-virt cert <name>… [--ip <addr>]`: an arbitrary leaf certificate from
-  the root CA (which stays on the Mac), written as `cert.pem` + `key.pem`
-  to the current directory. Stateless.
+- `mpd-virt gw <command…>` (done): runs gw in `mpd-gw`, e.g.
+  `mpd-virt gw server add git.mpd.test 10.1.10.101`.
+- `mpd-virt cert <name>…` (planned): a leaf certificate for names under
+  `mpd.test` from the root CA (which stays on the Mac), written as
+  `cert.pem` + `key.pem` to the current directory. Stateless; `ca.IssueLeaf`
+  does the work. No IP SANs: the root excludes them.
 
 ## VMs
 
@@ -78,7 +78,6 @@ pass lower values (`--memory 4g --cpus 4`).
 - `stop`: shutdown only; the peer stays registered.
 - `remove`: `gw peer remove`.
 - `list`: green rows = registered with gw (`gw peer list`).
-- `adopt` and mpd-proxy are gone.
 
 ## Images
 
@@ -96,14 +95,11 @@ the developer runs:
 
 mpd-virt prints the macOS commands (`route`, `/etc/resolver/mpd.test`,
 Keychain trust) and tells the developer to run them with sudo. Later: a
-launchd helper + plist. On the Linux dev VM `dev/podman-configure.sh` registers
-the equivalents (`ip route`, systemd-resolved per-link `~mpd.test`, `update-ca-certificates`); rerun after gw (re)creates mpdgw or a reboot.
-
-Later in `podman-configure.sh`: browser trust, so gw's UI and `*.mpd.test`
-are tested in real browsers on this GNOME VM. Same three stores as mpd's
-`go/internal/vm/trust.go`: system store (done), Chromium `~/.pki/nssdb`
-(`certutil`, libnss3-tools), Firefox policy `Certificates.Install` in
-`/usr/lib/firefox-esr/distribution/policies.json`.
+launchd helper + plist. On the Linux dev VM `dev/podman-configure.sh` sets
+the equivalents (`ip route`, systemd-resolved per-link `~mpd.test`, the
+system store, Chromium's `~/.pki/nssdb`, a Firefox `Certificates.Install`
+policy in `/etc/firefox/policies/`); rerun after gw (re)creates mpdgw or a
+reboot.
 
 ## Linux dev environment
 

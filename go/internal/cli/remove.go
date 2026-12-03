@@ -67,7 +67,13 @@ func removeVM(ctx context.Context, out io.Writer, id vmid.ID) error {
 	}
 	// A running container refuses delete, so stop it first. Before
 	// the registry goes, so a failure here leaves a re-runnable state.
-	if vm.GetState(ctx, id) != vm.Absent {
+	// Unknown means the container CLI could not say: never shut down over
+	// ssh what may be no container at all (an old v0.1 record, say).
+	st := vm.GetState(ctx, id)
+	if st == vm.Unknown {
+		return fmt.Errorf("cannot tell whether %s is a container — is `container system start` done?", id.Name())
+	}
+	if st != vm.Absent {
 		var t *host.Target
 		if e, err := registry.Load(id); err == nil {
 			tt := vmTarget(id, e.IP)

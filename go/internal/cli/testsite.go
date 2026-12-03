@@ -132,7 +132,7 @@ func classifyProbeError(err error) error {
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return fmt.Errorf("connection refused: routed to the VM, but nothing listens (mpd-caddy)")
 	case isTimeout(err):
-		return fmt.Errorf("timed out: no route to the VM (WireGuard overlay down?)")
+		return fmt.Errorf("timed out: no route to the VM (WireGuard tunnel down?)")
 	}
 	return fmt.Errorf("request failed: %v", err)
 }

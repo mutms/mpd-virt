@@ -18,8 +18,8 @@ import (
 //
 // A /etc/containers/registries.conf.d drop-in, not a code path: podman reads
 // it natively, so image references stay unchanged and a pull falls back to
-// upstream when the cache is down. No `insecure` — an mpd LAN service serves a
-// cert the VM already trusts.
+// upstream when the cache is down. No `insecure`: the cache must serve a
+// certificate the VM trusts.
 const registryMirrorPath = "/etc/containers/registries.conf.d/50-mpd-mirror.conf"
 
 // mirrorUpstreams are the registries mpd pulls database and service images

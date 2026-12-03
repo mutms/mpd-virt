@@ -62,7 +62,8 @@ What gw forwards and drops is in [`docs/security.md`](docs/security.md).
 ## Gateway
 
 `gateway/bin/start.sh` — the developer runs it first; mpd-virt only checks
-that `mpd-gw` is running and stops with a pointer to the script otherwise.
+that `mpd-gw` is running and stops with a pointer to the script otherwise
+(`uninstall` deletes the gateway).
 It builds `mpd-gw` if missing (`--rebuild` to force), creates the networks
 and the volume `mpd-gw-state` if missing, starts `mpd-dummy` and `mpd-gw`
 (2 CPUs, 1G), and prints the Mac's `sudo` commands (route once per boot,
@@ -170,7 +171,7 @@ the VM with lives outside the block and is never touched.
 
 The tree is owner-only; every invocation re-asserts 0700/0600. Two test-only
 overrides exist: `MPD_VIRT_TEST_ROOT` relocates `~/.mpd-virt`,
-`MPD_VIRT_TEST_SSH_CONFIG` redirects the managed blocks. The root CA is kept
+`MPD_VIRT_TEST_SSH_CONFIG` redirects the managed block. The root CA is kept
 across `remove` and `uninstall` so you never re-trust a new one; delete
 `caroot/` by hand only when you want that. `~/.mpd` is never created on the
 Mac — that path is mpd's state directory inside a VM. The CA design is in
@@ -218,6 +219,9 @@ podman, to develop mpd-virt and gw without a Mac:
   policy), with `sudo`; `gateway/bin/start.sh` runs
   it. Rerun after the first `create` (the root CA is new then).
 - Pass lower `--memory`/`--cpus` to `create`.
+- Mac-only output is expected here: the Keychain trust hints from `create`,
+  `start` and `uninstall`, `/etc/resolver`, `sudo route`. Intended, not a
+  bug: mpd-virt targets the Mac and has no Linux variant.
 
 ## Code layout
 
@@ -225,11 +229,12 @@ podman, to develop mpd-virt and gw without a Mac:
 - `go/internal/cli/` — the cobra command tree; one file per verb
 - `go/internal/vm/` — VM lifecycle (create/start/stop/delete/state) over
   the `container` CLI
-- `go/internal/gw/` — `container exec mpd-gw gw …`: running check, peers
+- `go/internal/gw/` — `container exec mpd-gw gw …`: running check, peers,
+  deleting the gateway on `uninstall`
 - `go/internal/ca/` — the root CA and per-VM intermediates
 - `go/internal/registry/` — `~/.mpd-virt/<NNN>/vm.json`
 - `go/internal/config/` — `~/.mpd-virt` settings files
-- `go/internal/sshconfig/` — the managed `~/.ssh/config` blocks
+- `go/internal/sshconfig/` — the managed `~/.ssh/config` block
 - `go/internal/host/` — drives a VM over SSH
 - `go/internal/paths/` — host-side locations
 - `go/internal/vmid/` — id parsing and everything derived from `NNN`

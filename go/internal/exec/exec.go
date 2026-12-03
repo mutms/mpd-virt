@@ -89,8 +89,8 @@ func Run(ctx context.Context, cmd Cmd) (int, error) {
 //
 // Both streams are scrubbed of terminal escape sequences and stray control
 // bytes before anything parses or prints them: ssh output is remote (and so
-// untrusted), and even local tools relay guest-influenced strings (prlctl's
-// guest-reported fields, container inspect). Nothing captured here is
+// untrusted), and even local tools relay guest-influenced strings
+// (container inspect). Nothing captured here is
 // binary, so the scrub is loss-free for every legitimate caller.
 func Capture(ctx context.Context, cmd Cmd) (Result, error) {
 	if !allowed[cmd.Name] {

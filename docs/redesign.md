@@ -1,5 +1,9 @@
 # Redesign network tests
 
+A test log. Sections 0–11 are the experiments the design came from (their
+names — `gw`, `c1`, `mpdtest` — are throwaway); 12–14 are runbooks for the
+current code. Results are at the end.
+
 ## 0. Setup
 
 ```sh
@@ -435,6 +439,42 @@ ssh mpd-101 getent hosts git.mpd.test
 ssh mpd-101 nc -zv -w 3 git.mpd.test 22
 ```
 
+## 14. Switch a Mac from v0.1
+
+The old VMs (Parallels, UTM, Proxmox) are no longer managed: keep or delete
+them in their own app. Clean up `~/.mpd-virt` by hand, including
+`conf/caroot` for the new root CA.
+
+```sh
+sudo mpd-proxy uninstall
+cd ~/Developer/mpd-proxy && make uninstall
+cd ~/Developer/mpd && git pull
+cd ~/Developer/mpd-virt && git pull
+make install
+mpd-virt --version
+container --version
+container system start
+sudo security delete-certificate -c "mpd Root CA" /Library/Keychains/System.keychain
+security find-certificate -a -c "mpd Root CA" /Library/Keychains/System.keychain
+gateway/bin/start.sh
+```
+
+Run the `sudo` route and resolver commands `start.sh` prints, then:
+
+```sh
+container/bin/build.sh
+mpd-virt create 101
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/.mpd-virt/conf/caroot/rootCA.pem
+mpd-virt start 101
+mpd-virt gw server add git.mpd.test 10.1.10.101
+mpd-virt gw server add devoci.mpd.test 10.1.10.103
+ssh mpd-101 getent hosts git.mpd.test
+open https://exttests.101.mpd.test/
+```
+
+For the OCI mirror, write `{"oci_mirror_location": "devoci.mpd.test:<port>"}`
+to `~/.mpd-virt/config.json`, then `mpd-virt update 101`.
+
 ## Cleanup
 
 ```sh
@@ -493,4 +533,5 @@ sudo route -n delete -net 10.163.0.0/16
 | Backend cleanup (single `vm` package, slim vm.json, no `--username`/`--full`) | Works: create, stop, start, remove on the Mac |
 | uninstall | Works: deletes the VM, then mpd-gw, mpd-dummy, mpd-gw-state and both networks; keeps the root CA and the developer's own files. Reinstall after it (start.sh, create, start) passes with no re-trust |
 | LAN server name (`mpd-virt gw server add`, `remove`, `list`) | Works: the Mac and the VM resolve it through gw at once; VM reaches 10.1.10.101:22 |
+| Linux dev browsers (`dev/podman-configure.sh`) | Works: Firefox (policy) and Chromium (NSS) trust the root CA; `https://exttests.101.mpd.test/` loads in both |
 | Stability | Global IPv6 fd00:a1:21x::ff:fe00:21xx (MAC-derived) does appear on custom networks, just late (RA). gw stop/start: primary v4 changes (.2→.5/.3), .254 secondaries, wg0 and all exec-applied config lost; link-local stable. gw config must be applied by gw's own entrypoint on every start. `container start` takes one id. After `container system stop/start`: networks persist, allocator resets (gw .2/.2, c1 .3 — depends on start order). Global v6 on custom networks identical across stop/start and system restart (fixed prefix + fixed MAC), only delayed. eth0 on default has a random MAC per start |

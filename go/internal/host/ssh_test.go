@@ -29,7 +29,7 @@ func TestArgsCarryHostKeyPin(t *testing.T) {
 			}
 		}
 	}
-	// And an unpinned target (LAN probe, pre-create wait) stays on the
+	// And an unpinned target stays on the
 	// default known_hosts rather than pinning to an empty path.
 	plain := Target{User: "dev", Host: "10.1.1.161"}
 	if joined := strings.Join(plain.sshArgs("true"), " "); strings.Contains(joined, "UserKnownHostsFile") {

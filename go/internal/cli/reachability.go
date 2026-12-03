@@ -120,7 +120,7 @@ func stopCmd() *cobra.Command {
 	}
 }
 
-// verifyReachable confirms the overlay actually works after wiring it, by
+// verifyReachable confirms the tunnel actually works after wiring it, by
 // asking the VM's own dnsmasq (10.163.<NNN>.1:53, reachable only through the
 // tunnel) to resolve the VM's zone. Success proves both that the WireGuard
 // path routes and that the in-VM resolver answers. It is a health check, not a
@@ -145,12 +145,12 @@ func verifyReachable(ctx context.Context, id vmid.ID) {
 		if err == nil {
 			for _, a := range addrs {
 				if a == gateway {
-					pass("overlay verified: " + id.Zone() + " → " + gateway + " (routing + DNS through the tunnel)")
+					pass("tunnel verified: " + id.Zone() + " → " + gateway + " (routing + DNS through the tunnel)")
 					return
 				}
 			}
 		}
 	}
-	fmt.Printf("  ⚠ overlay check: could not resolve %s → %s through the tunnel yet.\n"+
+	fmt.Printf("  ⚠ tunnel check: could not resolve %s → %s through the tunnel yet.\n"+
 		"    Give it a moment and retry, or check the Mac route to 10.163.0.0/16, mpd-gw and wg0 on the VM.\n", id.Zone(), gateway)
 }

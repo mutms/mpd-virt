@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names fail at once instead of timing out.
 - `oci_mirror_location` moved from `~/.mpd-virt/backends/<backend>.json` to
   `~/.mpd-virt/config.json`. `vm.json` keeps only id, name, ip and
-  `authorized_keys`; `list` shows NNN, NAME, IP and SSH.
+  `authorized_keys`; `list` shows NNN, NAME, IP and SSH (`--json` field
+  `overlay` is now `gw`).
 - `uninstall` deletes every VM and the gateway (typed `uninstall`, no `--yes`) and keeps
   your own `config.json`, `assets/` and `installers/` besides `vm.env` and
   the root CA.

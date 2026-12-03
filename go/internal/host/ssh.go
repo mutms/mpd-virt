@@ -24,8 +24,8 @@ type Target struct {
 	// user's own ~/.ssh/known_hosts.
 	KnownHostsFile string
 	// HostKeyAlias stores and looks up the host key under a stable name
-	// (mpd-<NNN>) instead of the current address, so a VM that moves to a
-	// new DHCP lease keeps its key continuity instead of a fresh TOFU.
+	// (mpd-<NNN>.local) instead of the current address, so a VM that gets a
+	// new address after a restart keeps its key continuity.
 	HostKeyAlias string
 }
 
@@ -35,8 +35,8 @@ func (t Target) addr() string { return t.User + "@" + t.Host }
 // key auth only (no password prompt), accept a new host key on first
 // contact but NEVER a changed one, and a short connect timeout. remote is
 // the command to run. The known-hosts file and alias are passed explicitly
-// so the pinning holds even though the managed ~/.ssh/config block matches
-// the VM's bare IP (command-line options win over config-file ones).
+// so the pinning holds whatever ~/.ssh/config says about the address
+// (command-line options win over config-file ones).
 func (t Target) sshArgs(remote string) []string {
 	args := []string{
 		"-o", "BatchMode=yes",

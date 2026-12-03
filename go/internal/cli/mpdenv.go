@@ -38,8 +38,8 @@ func envFiles() []envFile {
 // what is there, reporting whether it changed anything.
 //
 // No file on the Mac is "nothing to do", not "remove it from the VM" — the
-// same rule the assets overlay follows. Digest-guarded like the LAN hosts file: this
-// runs on every lifecycle verb, and the common case is that nothing moved.
+// same rule the assets overlay follows. Digest-guarded: this runs on every
+// lifecycle verb, and the common case is that nothing moved.
 func pushEnvFile(ctx context.Context, t host.Target, f envFile) (bool, error) {
 	body, err := os.ReadFile(f.local)
 	if err != nil {
