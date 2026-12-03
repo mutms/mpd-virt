@@ -45,6 +45,16 @@ the portal is at `https://141.mpd.test/`.
 Verbs: `create start stop update remove list ca gw uninstall`.
 `mpd-virt --help` for the surface, [AGENTS.md](AGENTS.md) for the details.
 
+## Not on a Mac?
+
+Nothing in mpd needs one. A Linux machine with KVM (or a Linux VM with
+nested virtualisation) running podman with a VM-per-container runtime such
+as Kata can do the same; the `dev/` setup here already emulates the Mac on
+Linux. It is not supported: fork mpd-virt, point an AI agent at
+[AGENTS.md](AGENTS.md) inside that Linux VM rather than on your own
+machine, and expect to spend some time on it. Linux or Windows patches are
+not accepted here.
+
 ## Documentation
 
 - [AGENTS.md](AGENTS.md) — the reference: networks, gateway, verbs, state
