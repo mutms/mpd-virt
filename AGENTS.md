@@ -251,8 +251,10 @@ podman, to develop mpd-virt and gw without a Mac:
 - this file — the reference
 - `docs/security.md` — trust model, network boundary, CAs, known gaps
 - `container/README.md` — the VM image
-- `docs/plan.md`, `docs/redesign.md` — the working plan and the Mac test
-  runbook for the Apple-container redesign
+- `docs/plan.md` — the working plan
+- `docs/redesign.md` — how Apple `container` behaves (addresses, mDNS,
+  firewall, bridges) and the Mac runbooks; rerun the relevant sections
+  after a `container` upgrade
 - `docs/panel.md` — the web panel plan (`https://www.mpd.test/`, not built yet)
 
 ## Validation
