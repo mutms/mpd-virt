@@ -9,10 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Apple containers only, separated from the Mac, the LAN and each other by
-  a gateway container (`gateway/`): every VM's traffic goes over WireGuard
-  through it, and only the Mac may open connections into a VM. Both images
+- Apple containers only, separated from the Mac and each other by a
+  gateway container (`gateway/`): every VM's traffic, internet and LAN,
+  goes over WireGuard through it, and only the Mac may open connections
+  into a VM. Both images
   are built locally.
+- LAN machines get names under `mpd.test` in gw: `container exec mpd-gw
+  gw server add git.mpd.test 10.1.10.101`. Other unknown `*.mpd.test`
+  names fail at once instead of timing out.
 - `oci_mirror_location` moved from `~/.mpd-virt/backends/<backend>.json` to
   `~/.mpd-virt/config.json`. `vm.json` keeps only id, name, ip and
   `authorized_keys`; `list` shows NNN, NAME, IP and SSH.

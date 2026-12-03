@@ -35,7 +35,8 @@ copied in), like mdl-demo:
   the volume) and dnsmasq on every start, then execs `gw`.
 - `gateway/go/`: the `gw` daemon (later: web UI). VM registration, run by
   mpd-virt via `container exec mpd-gw`: `gw pubkey`, `gw peer add NNN
-  PUBKEY`, `gw peer remove NNN`, `gw peer list`. A peer is a file on the
+  PUBKEY`, `gw peer remove NNN`, `gw peer list`; `gw server add NAME IP`
+  (and `remove`, `list`) names a LAN machine under `mpd.test`. A peer is a file on the
   volume; gw puts it on wg0 (allowed-ips `10.162.0.NNN/32` +
   `10.163.NNN.0/24`, no endpoint), routes the subnet into wg0 and forwards
   `NNN.mpd.test` to the VM's dnsmasq at `10.163.NNN.1`. Re-applied on start.

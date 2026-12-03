@@ -91,7 +91,7 @@ single-flight jobs with streamed logs, `data-*` handlers in one `app.js`.
 - Per VM: projects (create from a mudev recipe, check out, start, stop,
   reset), job log.
 - Links to other servers on the home LAN: plain links the browser opens.
-  The panel never probes or proxies them; containers have no LAN access.
+  The panel never probes or proxies them; it has no business on the LAN.
 
 ## Compromise
 

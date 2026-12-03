@@ -26,7 +26,8 @@ VMs sit on `mpdnet`, an internal network: no route out but through
 `mpd-gw`, over WireGuard. gw's firewall (`gateway/container/gw-init`):
 
 - From a tunnel, gw forwards only to its NAT network (`mpdgw`) — the
-  internet — and drops anything for `10.162.0.0/16`: not the Mac, not gw,
+  internet and, through the Mac's NAT, the LAN — and drops anything for
+  `10.162.0.0/16`: not the Mac, not gw,
   not another VM's tunnel. Nothing is forwarded tunnel to tunnel, so VMs
   cannot reach each other's container subnets.
 - Only the Mac (`10.162.1.1`) may open connections into a tunnel, to reach

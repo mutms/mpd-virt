@@ -68,7 +68,11 @@ ip link set wg0 mtu 1420 up
 
 mkdir -p /run/gw
 : >/run/gw/dnsmasq-servers
+: >/run/gw/servers.hosts
+# mpd.test is answered here, never forwarded: the Mac sends it back to gw.
+# VM zones go to the VM (servers-file), other names from servers.hosts.
 dnsmasq --listen-address=10.162.0.1 --listen-address=10.162.1.254 --bind-dynamic --no-hosts \
+    --local=/mpd.test/ --addn-hosts=/run/gw/servers.hosts \
     --servers-file=/run/gw/dnsmasq-servers --pid-file=/run/gw/dnsmasq.pid
 
 exec /usr/local/bin/gw

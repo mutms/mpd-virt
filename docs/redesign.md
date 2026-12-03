@@ -425,6 +425,16 @@ mpd-virt remove 101 --yes
 container ls -a
 ```
 
+## 13. A LAN server name
+
+```sh
+container exec mpd-gw gw server add git.mpd.test 10.1.10.101
+container exec mpd-gw gw server list
+dscacheutil -q host -a name git.mpd.test
+ssh mpd-101 getent hosts git.mpd.test
+ssh mpd-101 nc -zv -w 3 git.mpd.test 22
+```
+
 ## Cleanup
 
 ```sh

@@ -75,10 +75,17 @@ WireGuard on Apple) with its key on the volume, dnsmasq, then execs `gw`.
 `gw` (Go, `gateway/go`): with no arguments it applies the registered peers
 and serves a status page on `10.162.1.254:80`. Commands, run through
 `container exec mpd-gw gw …`: `version`, `pubkey`, `peer add NNN KEY`,
-`peer remove NNN`, `peer list`. A peer is a file in
-`/var/lib/gw/peers/` holding the VM's key; applying it sets allowed-ips
-`10.162.0.<NNN>/32,10.163.<NNN>.0/24`, routes the subnet into `wg0` and
-rewrites dnsmasq's per-zone servers.
+`peer remove NNN`, `peer list`, `server add NAME IP`, `server remove NAME`,
+`server list`. A peer is a file in `/var/lib/gw/peers/` holding the VM's
+key; applying it sets allowed-ips `10.162.0.<NNN>/32,10.163.<NNN>.0/24`,
+routes the subnet into `wg0` and rewrites dnsmasq's per-zone servers.
+
+gw's dnsmasq answers all of `mpd.test` itself (never forwarded: the Mac
+would send it straight back). VM zones go to the VM; other names come from
+servers, files in `/var/lib/gw/servers/` — a name under `mpd.test` outside
+any VM zone, holding an IPv4 address, for machines like a git server on the
+LAN (`gw server add git.mpd.test 10.1.10.101`). Anything else is
+NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 
 ## Verbs
 

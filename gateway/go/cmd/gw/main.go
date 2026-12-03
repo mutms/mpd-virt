@@ -15,6 +15,7 @@ import (
 	"syscall"
 
 	"github.com/mutms/mpd-virt/gateway/go/internal/peers"
+	"github.com/mutms/mpd-virt/gateway/go/internal/servers"
 )
 
 var version = "dev"
@@ -30,7 +31,10 @@ const usage = `usage:
   gw pubkey                gw's WireGuard public key
   gw peer add NNN PUBKEY   register VM NNN
   gw peer remove NNN
-  gw peer list`
+  gw peer list
+  gw server add NAME IP    answer NAME (under mpd.test) with IP, e.g. a LAN git server
+  gw server remove NAME
+  gw server list`
 
 func main() {
 	args := os.Args[1:]
@@ -69,6 +73,18 @@ func command(args []string) error {
 		for _, p := range ps {
 			fmt.Println(p.ID, p.Key)
 		}
+	case args[0] == "server" && len(args) == 4 && args[1] == "add":
+		return servers.Add(args[2], args[3])
+	case args[0] == "server" && len(args) == 3 && args[1] == "remove":
+		return servers.Remove(args[2])
+	case args[0] == "server" && len(args) == 2 && args[1] == "list":
+		ss, err := servers.List()
+		if err != nil {
+			return err
+		}
+		for _, s := range ss {
+			fmt.Println(s.Name, s.IP)
+		}
 	default:
 		return fmt.Errorf("unknown command %q\n%s", strings.Join(args, " "), usage)
 	}
@@ -78,6 +94,9 @@ func command(args []string) error {
 func serve() {
 	if err := peers.ApplyAll(); err != nil {
 		log.Printf("gw: applying peers: %v", err)
+	}
+	if err := servers.Apply(); err != nil {
+		log.Printf("gw: applying servers: %v", err)
 	}
 
 	mux := http.NewServeMux()
