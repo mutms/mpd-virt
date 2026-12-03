@@ -1,0 +1,218 @@
+#!/bin/bash
+# Apple `container` look-alike backed by rootful podman, for the Linux dev VM:
+# the Mac runbooks in docs/redesign.md run here unchanged.
+# Installed as /usr/local/bin/container by dev/podman-setup.sh.
+#
+# Translated:
+#   ls/list (-a, -q prints names, --format json), inspect: Apple's JSON
+#     shape and "container not found" error; system version --format json
+#     (version "podman-X", which mpd-virt's version check lets through);
+#   delete, network/volume/image delete+list, system start/stop, registry
+#   run/create: --network NAME,k=v -> NAME:k=v (default -> podman),
+#     --read-only-path NONE -> writable /proc/sys/net (this container's
+#     netns only; the rest of /proc/sys stays read-only), plus what every
+#     Apple container (a VM) has: /dev/net/tun and hostname = --name
+#   network create: --subnet x.y.z.0/24 keeps .254 out of the allocator;
+#     --internal gets a default route via .1 (the host), as on vmnet
+# Everything else passes through to podman.
+set -euo pipefail
+
+pm() { exec sudo podman "$@"; }
+
+# Takes a run/create argument list, prints nothing; sets out=(...).
+translate_run() {
+    out=()
+    local name="" hostname="" a v
+    while [ $# -gt 0 ]; do
+        a=$1
+        shift
+        case "$a" in
+        --network | --network=*)
+            if [ "$a" = --network ]; then v=$1; shift; else v=${a#--network=}; fi
+            case "$v" in default | default,*) v=podman${v#default} ;; esac
+            out+=(--network "${v/,/:}")
+            ;;
+        --read-only-path | --read-only-path=*)
+            if [ "$a" = --read-only-path ]; then v=$1; shift; else v=${a#--read-only-path=}; fi
+            if [ "$v" = NONE ]; then
+                out+=(--security-opt apparmor=unconfined
+                    --mount "type=bind,source=/proc/sys/net,target=/proc/sys/net,rw")
+            else
+                out+=(--read-only-path "$v")
+            fi
+            ;;
+        --name | --hostname | --cap-add | --cap-drop | --mount | -v | --volume | \
+            -e | --env | --env-file | --cpus | -m | --memory | --entrypoint | \
+            -w | --workdir | -u | --user | -l | --label | -p | --publish | \
+            --dns | --dns-search | --platform | --arch | --os | --tmpfs | --device)
+            v=$1
+            shift
+            [ "$a" = --name ] && name=$v
+            [ "$a" = --hostname ] && hostname=$v
+            out+=("$a" "$v")
+            ;;
+        --name=*) name=${a#--name=}; out+=("$a") ;;
+        --hostname=*) hostname=${a#--hostname=}; out+=("$a") ;;
+        -*) out+=("$a") ;;
+        *)
+            out+=(--device /dev/net/tun)
+            [ -n "$name" ] && [ -z "$hostname" ] && out+=(--hostname "$name")
+            out+=("$a" "$@")
+            return
+            ;;
+        esac
+    done
+}
+
+# podman `container inspect` JSON -> Apple `container inspect` JSON (the
+# fields mpd-virt reads, same keys). Networks in attach order, taken from
+# the create command, since podman's map is sorted by name.
+apple_jq='
+def netorder:
+  .Config.CreateCommand as $c
+  | [range(0; $c | length) as $i
+     | if $c[$i] == "--network" then $c[$i + 1]
+       elif ($c[$i] | startswith("--network=")) then $c[$i][10:]
+       else empty end
+     | split(":")[0]];
+map(
+  (.Name) as $id
+  | (.State.Status == "running") as $up
+  | (.NetworkSettings.Networks // {}) as $nets
+  | (netorder as $o | $o + (($nets | keys) - $o) | map(select($nets[.]))) as $order
+  | {
+      id: $id,
+      configuration: {
+        id: $id,
+        hostname: .Config.Hostname,
+        image: {reference: .ImageName},
+        networks: [$order[] | {network: (if . == "podman" then "default" else . end)}]
+      },
+      status: {
+        state: (if $up then "running" else "stopped" end),
+        networks: (if $up then [$order[] as $n | $nets[$n] | select(.IPAddress != "")
+          | {network: (if $n == "podman" then "default" else $n end),
+             ipv4Address: "\(.IPAddress)/\(.IPPrefixLen)",
+             ipv4Gateway: .Gateway,
+             macAddress: .MacAddress}] else [] end)
+      }
+    })'
+
+# inspect NAME...: Apple JSON, or Apple's not-found error for a missing name.
+apple_inspect() {
+    local n
+    for n in "$@"; do
+        if ! sudo podman container exists "$n"; then
+            echo "Error: container not found: $n" >&2
+            exit 1
+        fi
+    done
+    sudo podman container inspect "$@" | jq "$apple_jq"
+}
+
+apple_ls() {
+    local all=() quiet="" json="" a
+    while [ $# -gt 0 ]; do
+        a=$1
+        shift
+        case "$a" in
+        -a | --all) all=(-a) ;;
+        -q | --quiet) quiet=1 ;;
+        --format=json) json=1 ;;
+        --format) [ "${1:-}" = json ] && json=1; shift ;;
+        esac
+    done
+    if [ -n "$quiet" ]; then
+        sudo podman ps "${all[@]}" --format '{{.Names}}'
+    elif [ -n "$json" ]; then
+        mapfile -t names < <(sudo podman ps "${all[@]}" --format '{{.Names}}')
+        if [ ${#names[@]} -eq 0 ]; then echo '[]'; else apple_inspect "${names[@]}"; fi
+    else
+        sudo podman ps "${all[@]}" --format 'table {{.Names}}\t{{.Image}}\t{{.State}}\t{{.Networks}}'
+    fi
+}
+
+has_force() {
+    local a
+    for a in "$@"; do case "$a" in -f | --force | -a | --all) return 0 ;; esac; done
+    return 1
+}
+
+verb=${1:-}
+[ $# -gt 0 ] && shift
+
+case "$verb" in
+ls | list)
+    apple_ls "$@"
+    ;;
+inspect)
+    apple_inspect "$@"
+    ;;
+delete | rm)
+    if has_force "$@"; then pm rm --time 0 "$@"; else pm rm "$@"; fi
+    ;;
+run | create)
+    translate_run "$@"
+    pm "$verb" "${out[@]}"
+    ;;
+network)
+    sub=${1:-}
+    [ $# -gt 0 ] && shift
+    case "$sub" in
+    create)
+        args=("$@")
+        s="" internal="" own_range="" own_route=""
+        for ((i = 0; i < ${#args[@]}; i++)); do
+            case "${args[i]}" in
+            --subnet) s=${args[i + 1]:-} ;;
+            --subnet=*) s=${args[i]#--subnet=} ;;
+            --internal) internal=1 ;;
+            --ip-range | --ip-range=*) own_range=1 ;;
+            --route | --route=*) own_route=1 ;;
+            esac
+        done
+        extra=()
+        if [[ $s =~ ^([0-9]+\.[0-9]+\.[0-9]+)\.0/24$ ]]; then
+            n=${BASH_REMATCH[1]}
+            [ -z "$own_range" ] && extra+=(--ip-range "$n.2-$n.253")
+            [ -n "$internal" ] && [ -z "$own_route" ] && extra+=(--route "0.0.0.0/0,$n.1")
+        fi
+        pm network create "${extra[@]}" "$@"
+        ;;
+    delete) pm network rm "$@" ;;
+    list) pm network ls "$@" ;;
+    *) pm network "$sub" "$@" ;;
+    esac
+    ;;
+volume | image)
+    sub=${1:-}
+    [ $# -gt 0 ] && shift
+    case "$sub" in
+    delete) pm "$verb" rm "$@" ;;
+    list) pm "$verb" ls "$@" ;;
+    *) pm "$verb" "$sub" "$@" ;;
+    esac
+    ;;
+system)
+    case "${1:-}" in
+    start | stop) exit 0 ;;
+    version)
+        v=$(sudo podman version --format '{{.Client.Version}}')
+        if [[ " $* " == *" json "* || " $* " == *"--format=json"* ]]; then
+            printf '[{"appName":"container","buildType":"podman","commit":"","version":"podman-%s"}]\n' "$v"
+        else
+            echo "container CLI version podman-$v"
+        fi
+        ;;
+    *) pm info ;;
+    esac
+    ;;
+registry)
+    sub=${1:-}
+    [ $# -gt 0 ] && shift
+    pm "$sub" "$@"
+    ;;
+*)
+    pm "$verb" "$@"
+    ;;
+esac

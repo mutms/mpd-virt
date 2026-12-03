@@ -1,0 +1,89 @@
+# nextgen plan
+
+Working plan for the `nextgen` branch (Apple `container` only + gw container).
+`v0.1` is the last multi-backend release. Test runbook and results:
+[`redesign.md`](redesign.md).
+
+## Networks and addresses
+
+| What | Value |
+|---|---|
+| `mpdgw` | `10.162.1.0/24`, NAT, gw only; attached first, so gw's default route |
+| `mpdnet` | `10.162.2.0/24`, `--internal`; VMs + gw |
+| Mac | `.1` on both (vmnet gateway) |
+| gw | automatic address + fixed secondary `.254` on each network, added by gw's entrypoint, interface found by subnet |
+| WireGuard endpoint | `10.162.2.254:51820`; VMs dial in with keepalive |
+| WireGuard tunnel | `10.162.0.0/24`: gw `10.162.0.1`, VM NNN `10.162.0.<NNN>` |
+| Mac route | `10.163.0.0/16 via 10.162.1.254` |
+| Mac DNS for `mpd.test` | `10.162.1.254` (dnsmasq in gw) |
+| gw UI / proxy | `10.162.1.254` |
+| Mac → VM ssh | `mpd-<NNN>.local` (avahi on mpdnet) |
+
+VMs see only gw's mpdnet `.254` (WireGuard); Mac-facing gw services listen
+on mpdgw `.254` only.
+
+## Gateway
+
+`gateway/` is independent of the rest of the repo (own Go module, nothing
+copied in), like mdl-demo:
+
+- `gateway/bin/start.sh`: builds image `mpd-gw` if missing (`--rebuild` to
+  force), creates `mpdgw`, `mpdnet` and volume `mpd-gw-state` if missing,
+  runs container `mpd-gw`, prints the host commands.
+- `gateway/container/`: multi-stage Containerfile (pinned upstream Go) and
+  `gw-init`, which applies `.254`, sysctls, nftables, wireguard-go (key on
+  the volume) and dnsmasq on every start, then execs `gw`.
+- `gateway/go/`: the `gw` daemon (later: VM registry, web UI).
+
+The developer starts the gateway first. mpd-virt lists running containers
+and stops with a pointer to `start.sh` if `mpd-gw` is not among them; it
+never builds, starts or configures the gateway itself.
+
+## Images
+
+No published images; no registry account needed. The gateway image is built
+by `gateway/bin/start.sh`; mpd-virt builds the VM base image if missing.
+Remove: `container/github-publish.sh`, the `ghcr.io/mutms/...` default image
+and the publish/login steps in `container/README.md`.
+
+## Host integration (route, DNS, CA trust)
+
+mpd-virt prints the macOS commands (`route`, `/etc/resolver/mpd.test`,
+Keychain trust) and tells the developer to run them with sudo. Later: a
+launchd helper + plist. On the Linux dev VM `dev/podman-configure.sh` registers
+the equivalents (`ip route`, systemd-resolved per-link `~mpd.test`, `update-ca-certificates`); rerun after gw (re)creates mpdgw or a reboot.
+
+Later in `podman-configure.sh`: browser trust, so gw's UI and `*.mpd.test`
+are tested in real browsers on this GNOME VM. Same three stores as mpd's
+`go/internal/vm/trust.go`: system store (done), Chromium `~/.pki/nssdb`
+(`certutil`, libnss3-tools), Firefox policy `Certificates.Install` in
+`/usr/lib/firefox-esr/distribution/policies.json`.
+
+## Linux dev environment
+
+This Debian VM emulates the Mac with rootful podman; mpd-virt's Go code has
+no Linux variant. `container` is `dev/container`, a `sudo podman` wrapper
+that accepts Apple's flags and prints Apple's output:
+
+- `run`: `--network name,k=v`, `--read-only-path NONE` (writable
+  `/proc/sys/net` only), `/dev/net/tun` and hostname = name, as on a VM.
+- `network create`: `--ip-range .2-.253` keeps `.254` free; `--internal`
+  gets a default route via `.1`, as vmnet does.
+- `inspect`, `ls -q`, `ls --format json`, `system version --format json`:
+  Apple's JSON shape and "container not found" error, checked against
+  mpd-virt's own parsers.
+
+Fresh Trixie VM: run `dev/podman-setup.sh`.
+
+## Verified on the Mac
+
+Section 10 of `redesign.md`: the whole layout above works end to end.
+Findings that shape the code:
+
+- Primary IPv4 addresses are never predictable (not reused across network
+  recreation or container restart) — only `.254` and the tunnel are fixed.
+- Interface order follows `--network` order and survives restart.
+- A restart loses `.254`, sysctls and nft rules: gw's entrypoint applies
+  everything on every start. Interface lookup by subnet takes the first
+  match (`.254` adds a second).
+- VMs on mpdnet reach the Mac (`.1`) but not mpdgw `.254`.
