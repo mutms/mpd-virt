@@ -19,12 +19,13 @@ RUN bash /tmp/20-install-software.sh \
     && rm -rf /var/lib/apt/lists/* /tmp/20-install-software.sh
 
 # What an OCI base lacks and a real Debian VM has from the installer:
-# systemd as PID 1, the user-session stack, sshd.
+# systemd as PID 1, the user-session stack, sshd. The package lists stay:
+# mpd installs and checks packages without its own apt-get update, as on
+# any VM.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         systemd-sysv systemd-resolved libpam-systemd dbus dbus-user-session \
         openssh-server \
-    && rm -rf /var/lib/apt/lists/* \
     && systemctl enable ssh systemd-resolved \
     && systemctl mask systemd-modules-load.service \
     # A host key is a secret and identifies one VM, so the image ships
@@ -54,6 +55,10 @@ RUN set -eux; \
       'ExecStartPre=/usr/bin/ssh-keygen -A' \
       'ExecStartPre=/usr/sbin/sshd -t' \
       > /etc/systemd/system/ssh.service.d/10-hostkeys.conf
+
+# OCI images carry no /etc/hosts (the build leaves an empty root-only
+# placeholder); mpd keeps its DNS records there, so ship a real one.
+COPY --chmod=644 hosts /etc/hosts
 
 # mpd itself, built. Owned by root here; create hands /opt/mpd to the dev
 # user, as bootstrap/30-mpd-build.sh would have.
