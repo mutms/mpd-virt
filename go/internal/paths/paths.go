@@ -80,13 +80,6 @@ func CloudImages() string { return filepath.Join(Conf(), "cloud-images") }
 // + cidata seed are built before UTM imports them into its own bundle.
 func UTMStaging(name string) string { return filepath.Join(Conf(), "utm-staging", name) }
 
-// ProxySocket is ~/.mpd-virt/proxy/socket — mpd-proxy's control socket.
-// mpd-proxy creates the proxy/ dir (user-owned, 0700) and binds the socket
-// there; it derives the same path from the sudo user's home and knows
-// nothing of MPD_VIRT_TEST_ROOT, so under a relocated root (tests, dry-runs)
-// there is simply no proxy. The socket is ephemeral: it dies with the proxy.
-func ProxySocket() string { return filepath.Join(Root(), "proxy", "socket") }
-
 // VMDir is ~/.mpd-virt/<NNN> — per-VM bookkeeping.
 func VMDir(id vmid.ID) string { return filepath.Join(Root(), id.String()) }
 

@@ -60,17 +60,11 @@ func updateCmd() *cobra.Command {
 			}
 			pass("update complete")
 
-			// --vm-upgrade re-runs mpd --vm-setup, which restarts wg0 and drops
-			// the mpd-proxy peer — re-wire reachability (as start does), then
-			// verify. Best-effort: a proxy hiccup is a warning, not a failure.
-			wired, err := setupReachability(cmd.Context(), t, id, e.IP)
-			if err != nil {
-				fmt.Printf("  ⚠ reachability re-wire failed: %v\n    run `mpd-virt start %s`\n", err, id.String())
+			if err := connectGW(cmd.Context(), t, id); err != nil {
+				fmt.Printf("  ⚠ %v\n    run `mpd-virt start %s`\n", err, id.String())
 			}
-			if wired {
-				verifyReachable(cmd.Context(), id)
-				verifyTestSite(cmd.Context(), id)
-			}
+			verifyReachable(cmd.Context(), id)
+			verifyTestSite(cmd.Context(), id)
 			return nil
 		},
 	}

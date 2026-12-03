@@ -2,8 +2,9 @@
 //
 // One root CA per Mac, generated on first adopt, persisted under
 // ~/.mpd-virt/conf/caroot/. It is name-constrained to the mpd.test DNS
-// tree, so even trusted in the System Keychain it can only ever sign
-// certs for *.mpd.test — that constraint is what makes trusting it safe.
+// tree and excludes every IP address, so even trusted in the System
+// Keychain it can only ever sign certs for *.mpd.test names — that
+// constraint is what makes trusting it safe.
 //
 //	mpd Root CA                         (key: this Mac, and only this Mac)
 //	└── mpd VM <NNN> CA                 (key: pushed into the VM)
@@ -29,6 +30,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"math/big"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,6 +75,15 @@ func vmCADir(id vmid.ID) string    { return filepath.Join(paths.VMDir(id), "ca")
 func VMCertPath(id vmid.ID) string { return filepath.Join(vmCADir(id), "vmCA.pem") }
 func VMKeyPath(id vmid.ID) string  { return filepath.Join(vmCADir(id), "vmCA-key.pem") }
 
+// allIPs excludes every IPv4 and IPv6 address: mpd signs DNS names only,
+// so no certificate under the root may carry an IP SAN.
+func allIPs() []*net.IPNet {
+	return []*net.IPNet{
+		{IP: net.IPv4zero.To4(), Mask: net.CIDRMask(0, 32)},
+		{IP: net.IPv6zero, Mask: net.CIDRMask(0, 128)},
+	}
+}
+
 // LoadOrGenerateRoot ensures the root CA exists, generating it on first
 // use. Idempotent.
 func LoadOrGenerateRoot() error {
@@ -92,6 +103,7 @@ func LoadOrGenerateRoot() error {
 	// intermediates. name-constrained to the whole mpd.test tree.
 	tmpl.PermittedDNSDomainsCritical = true
 	tmpl.PermittedDNSDomains = []string{"mpd.test"}
+	tmpl.ExcludedIPRanges = allIPs()
 
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
@@ -115,6 +127,12 @@ func LoadOrGenerateVM(id vmid.ID) error {
 	rootCert, rootKey, err := loadRoot()
 	if err != nil {
 		return err
+	}
+
+	if len(rootCert.ExcludedIPRanges) == 0 {
+		return fmt.Errorf(`the mpd root CA at %s predates the IP constraint (it could vouch for any IP address).
+Make a new one: delete %s, and remove "%s" from the System Keychain`,
+			RootCertPath(), paths.CARoot(), RootCommonName)
 	}
 
 	// Nothing outlives its issuer: cap the intermediate to whatever the
@@ -141,6 +159,7 @@ func LoadOrGenerateVM(id vmid.ID) error {
 	tmpl.MaxPathLenZero = true
 	tmpl.PermittedDNSDomainsCritical = true
 	tmpl.PermittedDNSDomains = []string{id.Zone()}
+	tmpl.ExcludedIPRanges = allIPs()
 
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, rootCert, &key.PublicKey, rootKey)
 	if err != nil {

@@ -65,7 +65,19 @@ Replace the dropped `server` verb:
 ## VMs
 
 `mpd-virt create` defaults: `--memory 12g --cpus 8` (macOS). Linux tests
-pass lower values (`--memory 2g --cpus 2`).
+pass lower values (`--memory 4g --cpus 4`).
+
+- `create`: stops unless `mpd-gw` runs and `mpd-vm` exists; runs the VM on
+  `mpdnet`; over `container exec` seeds the dev user, hands `/opt/mpd` and
+  `/var/lib/mpd` to it, writes `/etc/mpd/gw.json` (gw's key) and the VM's
+  WireGuard key, and runs `gw peer add` — before `mpd --vm-setup`, which
+  needs the tunnel. Then over SSH: CA, assets, env, `mpd --vm-setup`.
+- `start`: re-runs `gw peer add` and restarts `wg-quick@wg0` (immediate
+  handshake after a gw restart).
+- `stop`: shutdown only; the peer stays registered.
+- `remove`: `gw peer remove`.
+- `list`: green rows = registered with gw (`gw peer list`).
+- `adopt` and mpd-proxy are gone.
 
 ## Images
 

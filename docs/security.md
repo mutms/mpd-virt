@@ -1,161 +1,116 @@
 # Security: the host-side trust model
 
-The model is "the Mac is the trust origin; the VM is disposable":
+The Mac is the trust origin; VMs are disposable.
 
 | Asset | Lives on | Compromise impact |
 |---|---|---|
-| mpd root CA private key | Mac (`~/.mpd-virt/conf/caroot/`) | Can sign arbitrary `*.mpd.test` certs (name-constrained; limited blast radius) |
+| mpd root CA private key | Mac (`~/.mpd-virt/conf/caroot/`) | Can sign `*.mpd.test` certs (name-constrained) |
 | SSH private key | Mac (`~/.ssh/`) | Root in any mpd VM (the dev user has passwordless sudo) |
+| gw state | volume `mpd-gw-state` | gw's WireGuard key and the VM peer list |
 
 A Mac compromise gives you everything.
 
-A *VM* compromise (e.g. via a malicious project) does not climb back to
-the Mac: the root CA's private key is not on the VM (only the name-constrained
-per-VM intermediate is), and SSH is one-way — the VM holds no keys to reach
-the Mac. The few strings a VM reports back (its hostname, file digests, the
-wg0 public key) are consumed inertly: external commands on the Mac go through
-`internal/exec`'s allow-list with argument vectors (no shell), captured output
-is scrubbed of terminal escape sequences before anything prints or parses it,
-the wg key is validated to be exactly a key before it reaches the
-root-privileged mpd-proxy, and every discovered address must parse as a
-literal IPv4 address before it may enter the registry or `~/.ssh/config`
-(which validates again at the sink).
+A VM compromise (a malicious project, say) does not climb back to the Mac:
+the root CA key is not on the VM (only its name-constrained per-VM CA is),
+and SSH is one-way — the VM holds no key to reach the Mac. The few strings a
+VM reports back (its hostname, file digests, its WireGuard public key) are
+consumed inertly: external commands on the Mac go through `internal/exec`'s
+allow-list with argument vectors (no shell), captured output is scrubbed of
+terminal escape sequences, the key must be exactly a WireGuard key before
+`gw peer add` sees it, and an address must parse as a literal IPv4 address
+before it enters the registry or `~/.ssh/config`.
 
-This is the host-side half of the boundary only. The VM-side reachability
-boundary is documented where it is implemented (the mpd repo's
-`docs/security.md` and mpd-proxy).
+## Network boundary
+
+VMs sit on `mpdnet`, an internal network: no route out but through
+`mpd-gw`, over WireGuard. gw's firewall (`gateway/container/gw-init`):
+
+- From a tunnel, gw forwards only to its NAT network (`mpdgw`) — the
+  internet — and drops anything for `10.162.0.0/16`: not the Mac, not gw,
+  not another VM's tunnel. Nothing is forwarded tunnel to tunnel, so VMs
+  cannot reach each other's container subnets.
+- Only the Mac (`10.162.1.1`) may open connections into a tunnel, to reach
+  project URLs, databases and services in `10.163.<NNN>.0/24`.
+- gw itself accepts WireGuard on `mpdnet`, DNS from tunnels, and DNS + HTTP
+  from the Mac only.
+
+Inside each VM, mpd's firewall restricts `eth0` to ssh from the Mac,
+WireGuard to gw and mDNS. That rule lives in the VM, so a VM with root can
+lift it; what then remains between it and the Mac's own `mpdnet` address
+(`.1`) is the macOS Application Firewall — keep it on, and keep Mac
+listeners on `127.0.0.1`. A pf anchor would close this, but any custom pf
+rule turns off iCloud Private Relay.
+
+An agent or IDE is only inside the boundary when it runs inside the VM: an
+agent on the Mac that merely SSHes in keeps its Mac-side tools, and a prompt
+injection in hostile project code walks straight back out through them.
 
 ## Host key continuity
 
-No image ships a host key: `container/Containerfile` removes the set
-`openssh-server` generates at install, and a systemd drop-in runs
-`ssh-keygen -A` before sshd on first boot, so each VM has its own. Cloud
-images do the same through cloud-init.
+The image ships no ssh host key: `container/Containerfile` removes the set
+`openssh-server` generates, and a systemd drop-in runs `ssh-keygen -A`
+before sshd on first boot, so each VM has its own.
 
-The VM's ssh host key is what proves the machine at an address is the VM
-that was adopted — key auth cannot stand in for it (a rogue endpoint can
-accept an authentication it never verified), and adoption pushes CA material
-to whatever answers. So the key is pinned: first contact (adopt/create)
-records it into `~/.mpd-virt/<NNN>/known_hosts`, adopt prints the
-fingerprint for comparison against the VM's console, and every later
-connection — mpd-virt's own verbs and the managed `~/.ssh/config` aliases
-alike — refuses a changed key (`StrictHostKeyChecking accept-new` against
-the per-VM file). The pin is stored under the stable alias `mpd-<NNN>`
-(`HostKeyAlias`), so a VM that moves to a new DHCP lease keeps its
-continuity instead of getting a fresh trust-on-first-use.
+The host key proves the machine at an address is the VM that was created —
+key auth cannot stand in for it (a rogue endpoint can accept an
+authentication it never verified), and `create` pushes CA material to
+whatever answers. So it is pinned: first contact records it into
+`~/.mpd-virt/<NNN>/known_hosts` and prints the fingerprint, and every later
+connection — mpd-virt's own verbs and the `~/.ssh/config` aliases alike —
+refuses a changed key. The pin is stored under the alias `mpd-<NNN>`
+(`HostKeyAlias`), so a VM that comes back on a new address keeps it.
 
-That per-VM file is the *only* place host keys are recorded. The managed
-`~/.ssh/config` block points every stanza at it with
-`UserKnownHostsFile`, so your own `~/.ssh/known_hosts` is never written —
-not appended to, not edited with `ssh-keygen -R`. Nothing about
-verification is otherwise non-default: an unpinned key prompts, a changed
-key is refused.
+That per-VM file is the only place host keys are recorded: every managed
+`~/.ssh/config` stanza points `UserKnownHostsFile` at it, so your own
+`~/.ssh/known_hosts` is never written. `remove` and `uninstall` discard the
+pin with `~/.mpd-virt/<NNN>/`, so a VM created again at the same number is
+a clean first contact rather than a host-key-changed warning.
 
-There is one key per VM and one hop, so `ssh mpd-<NNN>` prompts once, at
-first contact, and never again while the key holds. The write replaces
-the alias's existing lines, so a re-imaged VM's new key supersedes the
-old one rather than colliding with it.
+## Supply chain
 
-`remove` and `uninstall` discard the pin along with the VM: it goes
-with `~/.mpd-virt/<NNN>/`, one directory, nothing to unpick from a shared
-file. That is a deliberate discard, not a weakening — you have just typed
-the VM's name to confirm you are throwing the machine away, and the
-identity is part of it. What it buys is that a later re-adopt of the same
-number is a normal first-contact prompt, with adopt's fingerprint to
-compare, rather than a host-key-changed warning you would be tempted to
-clear by reflex.
-
-A legitimately re-keyed VM (rebuilt, rolled back to a snapshot) is the one
-case the refusal message names, with the exact `ssh-keygen -R` to run;
-`remove` retires the pin with the VM.
-
-## What rides the WireGuard overlay
-
-The overlay is Mac → VM by intent, but WireGuard has no notion of direction —
-which would leave every Mac listener bound to 0.0.0.0 (dev servers, debug
-ports) reachable from a compromised VM. mpd-proxy therefore filters inbound
-tunnel traffic down to replies inside its own process (its `filter.go`, on
-the utun between WireGuard's decrypt and the kernel — no pf rules, nothing
-else to install): VM-initiated TCP connections and inbound probes are
-dropped; only responses to traffic the Mac originated pass. The SOCKS tier
-has no equivalent exposure — a `DynamicForward` opens no server-to-client
-channels.
-
-Two consequences worth knowing. The SOCKS browser proxies *everything*
-(remote DNS included) through the compromised-by-assumption VM — full
-visibility, plain-HTTP tampering — so "a dedicated browser" is load-bearing,
-not a convenience. And an agent or IDE is only inside the boundary when it
-runs inside the VM: an AI agent running on the Mac that merely SSHes in
-keeps its Mac-side tools, and a prompt injection in hostile project code
-walks straight back out through them. Run the agent binary on the VM.
-
-## Supply-chain pins
-
-What executes on a VM before mpd is built there is fetched from GitHub:
-mpd's three bootstrap scripts (`bootstrapRef` in `internal/cli/adopt.go`,
-mirrored by `MPD_BOOTSTRAP_REF` in `container/Containerfile`), and the Debian
-cloud image the utm backend downloads — the latter verified against a pinned
-SHA-512 (`internal/backend/cloudinit.go`) over an https-only redirect chain.
-The mpd checkout itself — and `update` — deliberately track `mutms/mpd` main:
-that repo is part of the trusted computing base, and the checkout leaves
-auditable history on the VM that pipe-to-bash never would.
-
-**While mpd is in active development, `bootstrapRef` tracks `main` rather than
-a commit hash** — a commit pin would have to be re-pinned and the binary
-rebuilt on every bootstrap change, and the bootstrap scripts run from the same
-repo the checkout already trusts. This widens an existing trust decision rather
-than opening a new one. A `TODO(release)` in `adopt.go` marks pinning it — and
-bumping it deliberately with a review of what changed — as a hardening step for
-the first public release. The cloud-image SHA-512 stays pinned regardless.
+Nothing is pulled from a registry but `debian:trixie`. Both images are built
+on the Mac: `mpd-gw` from `gateway/` (Go pinned by version and SHA-256 in
+its Containerfile), `mpd-vm` from `container/` with mpd copied from the
+sibling `../mpd` checkout, or cloned from `mutms/mpd` main without one.
+`update` runs mpd's bootstrap step 20 from GitHub (`bootstrapRef` in
+`internal/cli/adopt.go`, tracking `main` while mpd is in active
+development) and `mpd --vm-upgrade`, which pulls `mutms/mpd` main.
 
 Everything under `~/.mpd-virt` is owner-only (0700/0600, re-asserted on
-every run); nothing there — CA keys, the proxmox API token, pinned host
-keys — is any other user's to read.
+every run).
 
 ## Why two CAs
 
-The root's private key never leaves the Mac. Each VM instead gets its own
-intermediate, name-constrained to that VM's zone alone
-(`permitted;DNS:<NNN>.mpd.test`, `pathlen:0`), which the in-VM `mpd` uses to
-sign its service and project certificates:
+The root's private key never leaves the Mac. Each VM gets its own
+intermediate, name-constrained to its zone (`permitted;DNS:<NNN>.mpd.test`,
+`pathlen:0`), which mpd inside the VM uses to sign its certificates:
 
 ```
 mpd Root CA                        key: this Mac, and only this Mac
 └── mpd VM 200 CA                  key: pushed to VM 200
-      permitted;DNS:200.mpd.test
+      permitted;DNS:200.mpd.test, excluded;IP:all
       └── 200.mpd.test, moodle.200.mpd.test, …   signed inside the VM
 ```
 
-So a compromised VM can forge names in its own zone and nowhere else — not
-another VM's zone, and not names issued directly under `mpd.test`. The root's
-own `permitted;DNS:mpd.test` constraint means trusting it can vouch for no
-domain outside `*.mpd.test`, which is what makes System-Keychain trust safe.
-The VM CA lives under `~/.mpd-virt/<NNN>/` rather than `conf/` because that
-is its lifetime: `remove` takes it with the adoption, and a re-adopted VM at the
-same id gets a fresh one. Its validity is capped by whatever the root has
-left, since nothing may outlive its issuer.
-
-LAN machines that are not VMs — `forge.mpd.test`, `runner.mpd.test`, … — get
-leaves signed directly by the root on the Mac; see
-[`lan-servers.md`](lan-servers.md).
+A compromised VM can forge names in its own zone and nowhere else. The
+root's own `permitted;DNS:mpd.test` means trusting it vouches for nothing
+outside `*.mpd.test`, which is what makes System-Keychain trust safe. Both
+CAs also exclude every IP address (`0.0.0.0/0`, `::/0`): mpd signs names
+only, so no certificate under the root can vouch for an IP. A root made
+before that constraint is refused with the steps to replace it. The
+VM CA lives in `~/.mpd-virt/<NNN>/` because that is its lifetime: `remove`
+takes it, and a VM created again at the same number gets a fresh one.
 
 ## Backing up the CA
 
-Losing `~/.mpd-virt/conf/caroot/` means regenerating the CA, re-trusting it
-on the Mac, and re-pushing it to every VM. There is deliberately no
-export/import-identity flow: Time Machine catches `~/.mpd-virt/conf/` by
-default when enabled, and that is the backup. It matters more than the VMs
-themselves — the LAN-server certificates under `~/.mpd-virt/servers/` are
-installed on machines that cannot be rebuilt from a script (see
-[`lan-servers.md`](lan-servers.md)).
+Losing `~/.mpd-virt/conf/caroot/` means a new CA, trusting it again on the
+Mac, and new certificates in every VM. Time Machine catches `~/.mpd-virt/conf/` by
+default; that is the backup.
 
 ## Known gaps
 
-- **No CA rotation yet.** The root CA is valid for 365 days
-  (`go/internal/ca/ca.go` — macOS caps user-trusted root lifetimes), and
-  expiry today only produces an error; the only recovery is regenerating the
-  root, re-trusting it, and re-adopting every VM. The planned fix is a
-  `mpd-virt refresh-trust <NNN>` verb (paired with an in-VM
-  `mpd --vm-refresh-trust`) that pushes the fresh root, regenerates the
-  per-VM intermediate and everything signed under it, and refreshes the
-  trust stores — non-destructive to project state.
+- **No CA rotation.** The root is valid for 365 days (macOS caps
+  user-trusted roots). Expiry means a new root, trusting it again, and a
+  new CA for each VM — the VMs themselves stay: `mpd --vm-setup` reissues
+  every certificate when its CA changes. What is missing is a verb that
+  pushes the new CA into an existing VM.

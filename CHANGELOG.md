@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-### Added
+### Changed
+
+- Apple containers only, separated from the Mac, the LAN and each other by
+  a gateway container (`gateway/`): every VM's traffic goes over WireGuard
+  through it, and only the Mac may open connections into a VM. Both images
+  are built locally.
+
+### Security
+
+- Hardening: the root CA and every VM's CA now exclude IP addresses, since
+  mpd only ever signs `*.mpd.test` names. Recreate the root CA to get it:
+  delete `~/.mpd-virt/conf/caroot/`, remove the old "mpd Root CA" from the
+  System Keychain, and trust the new one that `create` prints.
+
+### Removed
+
+- The proxmox, utm, parallels, libvirt and generic backends, `adopt`,
+  `server`, mpd-proxy support and `upgrade/`. v0.1 is the last release
+  with them.
+
+## v0.1
 
 - First preview release

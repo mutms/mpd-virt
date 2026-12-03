@@ -8,7 +8,7 @@ import (
 
 	"github.com/mutms/mpd-virt/go/internal/backend"
 	"github.com/mutms/mpd-virt/go/internal/backends"
-	"github.com/mutms/mpd-virt/go/internal/proxy"
+	"github.com/mutms/mpd-virt/go/internal/gw"
 	"github.com/mutms/mpd-virt/go/internal/registry"
 	"github.com/mutms/mpd-virt/go/internal/sshconfig"
 	"github.com/mutms/mpd-virt/go/internal/vmid"
@@ -85,9 +85,9 @@ func removeCmd() *cobra.Command {
 				return nil
 			}
 
-			// 1. Detach from the overlay (best-effort; mpd-proxy may be down).
-			if err := proxy.New(proxy.DefaultSocket()).Remove(id.String()); err == nil {
-				pass("detached from overlay (mpd-proxy peer removed)")
+			// 1. Unregister from the gateway (best-effort; gw may be down).
+			if err := gw.RemovePeer(cmd.Context(), id); err == nil {
+				pass("unregistered from " + gw.Name)
 			}
 			// 2. Power the VM off, so its hypervisor object can be deleted
 			//    right after — a running Apple container refuses `container
@@ -128,9 +128,9 @@ func removeCmd() *cobra.Command {
 
 			fmt.Printf("\n✓ %s removed.", id.Name())
 			if full {
-				fmt.Printf("  Create again with: mpd-virt create %s --backend=%s\n", id.String(), e.Backend)
+				fmt.Printf("  Create again with: mpd-virt create %s\n", id.String())
 			} else if loadErr == nil {
-				fmt.Printf("  Re-adopt with: mpd-virt adopt %s --backend=%s\n", id.String(), e.Backend)
+				fmt.Printf("  The stopped container is kept; delete it with: container delete %s\n", id.Name())
 			} else {
 				fmt.Println()
 			}

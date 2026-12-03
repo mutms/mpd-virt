@@ -358,6 +358,57 @@ dig @10.162.1.254 site.101.mpd.test +short
 curl -s -m5 http://10.163.101.10/
 ```
 
+## 12. mpd-virt create on top of the old v0.1 state
+
+Old `~/.mpd-virt`, old root CA in the Keychain, old ssh-config blocks all
+stay. Expect the first `create` to refuse the old root CA.
+
+```sh
+sudo mpd-proxy down
+cd ~/Developer/mpd && git pull
+cd ~/Developer/mpd-virt && git pull
+make install
+mpd-virt --version
+mpd-virt list
+container delete --force gw c1 c2 mpd-gw mpd-dummy mpd-101
+container network delete mpdtest gwtest mpdgw mpdnet
+container volume delete mpd-gw-state
+sudo route -n delete -net 10.163.0.0/16
+gateway/bin/start.sh --rebuild
+sudo route -n add -net 10.163.0.0/16 10.162.1.254
+cat /etc/resolver/mpd.test
+container/bin/build.sh
+mpd-virt remove 101 --yes
+mpd-virt create 101
+```
+
+New root CA:
+
+```sh
+rm -rf ~/.mpd-virt/conf/caroot
+sudo security delete-certificate -c "mpd Root CA" /Library/Keychains/System.keychain
+security find-certificate -a -c "mpd Root CA" /Library/Keychains/System.keychain
+mpd-virt create 101
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/.mpd-virt/conf/caroot/rootCA.pem
+mpd-virt start 101
+curl -sI https://101.mpd.test/
+ssh mpd-101 hostname
+```
+
+Gateway restart, stop/start, remove:
+
+```sh
+container stop mpd-gw
+gateway/bin/start.sh
+mpd-virt start 101
+mpd-virt stop 101
+mpd-virt start 101
+mpd-virt list
+open https://101.mpd.test/
+mpd-virt remove 101 --full --yes
+container ls -a
+```
+
 ## Cleanup
 
 ```sh

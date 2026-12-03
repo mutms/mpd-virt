@@ -11,12 +11,13 @@ import (
 
 	"github.com/mutms/mpd-virt/go/internal/backend"
 	"github.com/mutms/mpd-virt/go/internal/exec"
+	"github.com/mutms/mpd-virt/go/internal/gw"
 	"github.com/mutms/mpd-virt/go/internal/vmid"
 )
 
-// container is the native Apple `container` backend: run the published base
-// image, wait for systemd, seed the dev user + sudo + key over `container
-// exec`, read the IP `container` assigned on its vmnet network. Power is `container start/stop`; delete is
+// container is the native Apple `container` backend: run the mpd-vm image on
+// mpdnet, wait for systemd, seed the dev user + sudo + key over `container
+// exec`, register the VM with the gateway, read the IP `container` assigned. Power is `container start/stop`; delete is
 // `container delete` (the inverse of create).
 type container struct{}
 
@@ -85,22 +86,27 @@ func (container) Create(ctx context.Context, out io.Writer, id vmid.ID, opts bac
 	if err := checkContainerVersion(ctx); err != nil {
 		return "", err
 	}
+	if err := gw.CheckRunning(ctx); err != nil {
+		return "", err
+	}
+	gwKey, err := gw.PubKey(ctx)
+	if err != nil {
+		return "", err
+	}
+	if r, err := exec.Capture(ctx, exec.Cmd{Name: "container", Args: []string{"image", "inspect", opts.Image}}); err != nil {
+		return "", err
+	} else if r.Failed() {
+		return "", fmt.Errorf("no %s image — build it first:\n    ~/Developer/mpd-virt/container/bin/build.sh", opts.Image)
+	}
 	if containerExists(ctx, name) {
 		return "", fmt.Errorf("a container named %s already exists — remove it first:\n    container stop %s && container rm %s", name, name, name)
 	}
 
-	// No --cpus leaves the count to `container` itself: 4, or `[container] cpus`
-	// in ~/.config/container/config.toml.
 	// --read-only-path NONE: a container gets /proc/sys read-only by default,
 	// and this is a VM — podman, WireGuard and sysctl.d all write there.
-	args := []string{"run", "-d", "--name", name, "--cap-add", "ALL", "--read-only-path", "NONE", "--memory", opts.Memory}
-	cpus := "default cpus"
-	if opts.CPUs > 0 {
-		args = append(args, "--cpus", strconv.Itoa(opts.CPUs))
-		cpus = fmt.Sprintf("%d cpus", opts.CPUs)
-	}
-	args = append(args, opts.Image)
-	fmt.Fprintf(out, "  ▶ container run --name %s (%s, %s, %s)\n", name, opts.Image, opts.Memory, cpus)
+	args := []string{"run", "-d", "--name", name, "--cap-add", "ALL", "--read-only-path", "NONE",
+		"--network", gw.Network, "--memory", opts.Memory, "--cpus", strconv.Itoa(opts.CPUs), opts.Image}
+	fmt.Fprintf(out, "  ▶ container run --name %s (%s on %s, %s, %d cpus)\n", name, opts.Image, gw.Network, opts.Memory, opts.CPUs)
 	if r, err := exec.Capture(ctx, exec.Cmd{Name: "container", Args: args}); err != nil {
 		return "", err
 	} else if r.Failed() {
@@ -117,11 +123,55 @@ func (container) Create(ctx context.Context, out io.Writer, id vmid.ID, opts bac
 		return "", err
 	}
 
+	// The VM's tunnel key is made here rather than by mpd --vm-setup, so gw
+	// knows the VM before vm-setup needs the network.
+	fmt.Fprintf(out, "  … registering %s with %s\n", name, gw.Name)
+	vmKey, err := seedMPD(ctx, name, opts.User, gwKey)
+	if err != nil {
+		return "", err
+	}
+	if err := gw.AddPeer(ctx, id, vmKey); err != nil {
+		return "", err
+	}
+
 	ip := containerIP(ctx, name)
 	if ip == "" {
 		return "", fmt.Errorf("%s is up but `container inspect` reported no IP", name)
 	}
 	return ip, nil
+}
+
+// seedMPD does what bootstrap/30-mpd-build.sh does beyond the build the
+// image already has (hand /opt/mpd and /var/lib/mpd to the dev user, the
+// shell include), tells mpd about the gateway (/etc/mpd/gw.json, which
+// makes the VM managed) and makes the WireGuard key. Returns the VM's
+// public key.
+func seedMPD(ctx context.Context, name, user, gwKey string) (string, error) {
+	script := fmt.Sprintf(`set -e
+u=%[1]s
+chown -R "$u:$u" /opt/mpd
+install -d -o "$u" -g "$u" -m 0755 /var/lib/mpd
+rc=/home/$u/.bashrc
+inc='[ -f /opt/mpd/assets/vm/lib/bashrc-include.sh ] && . /opt/mpd/assets/vm/lib/bashrc-include.sh  # mpd shell'
+if ! grep -qxF "$inc" "$rc" 2>/dev/null; then
+  { printf '%%s\n' "$inc"; cat "$rc" 2>/dev/null || true; } > "$rc.new"
+  mv "$rc.new" "$rc"
+  chown "$u:$u" "$rc"
+fi
+install -d -m 0755 /etc/mpd
+printf '{"public_key": "%%s"}\n' %[2]s > /etc/mpd/gw.json
+install -d -m 0700 /etc/wireguard
+[ -s /etc/wireguard/mpd.key ] || (umask 077; wg genkey > /etc/wireguard/mpd.key)
+wg pubkey < /etc/wireguard/mpd.key
+`, backend.ShellQuote(user), backend.ShellQuote(gwKey))
+	r, err := exec.Capture(ctx, exec.Cmd{Name: "container", Args: []string{"exec", name, "sh", "-c", script}})
+	if err != nil {
+		return "", err
+	}
+	if r.Failed() {
+		return "", fmt.Errorf("preparing mpd in %s failed: %s", name, backend.ShortErr(r))
+	}
+	return strings.TrimSpace(r.Stdout), nil
 }
 
 // Delete destroys the container — the inverse of Create. It must already be

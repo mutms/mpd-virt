@@ -83,9 +83,8 @@ func uninstallCmd() *cobra.Command {
 				fmt.Printf("  • No root CA on disk (none was ever generated).\n")
 			}
 			reportCATrustStore(cmd.Context())
-			fmt.Print("  • mpd-proxy:  sudo mpd-proxy uninstall\n" +
-				"  • the binary:  rm ~/.local/bin/mpd-virt   (or `make uninstall`)\n\n" +
-				"The VMs are stopped, not deleted — re-adopt any later with `mpd-virt adopt <NNN> --backend <b>`.\n")
+			fmt.Print("  • the binary:  rm ~/.local/bin/mpd-virt   (or `make uninstall`)\n\n" +
+				"The VMs are stopped, not deleted — `container delete mpd-<NNN>` each.\n")
 			return nil
 		},
 	}

@@ -26,7 +26,6 @@ func Root(version string) *cobra.Command {
 		// arrived with.
 		PersistentPreRun: func(*cobra.Command, []string) { paths.EnsurePrivate() },
 	}
-	root.AddCommand(adoptCmd())
 	root.AddCommand(createCmd())
 	root.AddCommand(startCmd())
 	root.AddCommand(stopCmd())

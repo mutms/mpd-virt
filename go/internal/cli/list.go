@@ -12,7 +12,7 @@ import (
 	"unicode"
 
 	"github.com/mutms/mpd-virt/go/internal/backend"
-	"github.com/mutms/mpd-virt/go/internal/proxy"
+	"github.com/mutms/mpd-virt/go/internal/gw"
 	"github.com/mutms/mpd-virt/go/internal/registry"
 	"github.com/mutms/mpd-virt/go/internal/vmid"
 	"github.com/spf13/cobra"
@@ -221,22 +221,10 @@ const (
 	ansiReset = "\033[0m"
 )
 
-// overlayVMs is the set of VM ids mpd-proxy currently tunnels — the VMs whose
-// 10.163.<NNN>.x services this host actually reaches. A var so tests can
-// substitute it; the default asks a running mpd-proxy over its control socket
-// and treats an absent one (the overlay simply not up — the common case) as
-// "none connected", never an error. One socket round trip for the whole
-// listing, not one per VM.
+// overlayVMs is the set of VM ids registered with gw, one query for the
+// whole listing. A var so tests can substitute it.
 var overlayVMs = func() map[string]bool {
-	vms, err := proxy.New(proxy.DefaultSocket()).List()
-	if err != nil {
-		return nil
-	}
-	set := make(map[string]bool, len(vms))
-	for _, vm := range vms {
-		set[vm.ID] = true
-	}
-	return set
+	return gw.Peers(context.Background())
 }
 
 // colorEnabled reports whether to emit ANSI colour: stdout is a real terminal

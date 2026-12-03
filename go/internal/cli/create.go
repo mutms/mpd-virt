@@ -8,25 +8,23 @@ import (
 
 	"github.com/mutms/mpd-virt/go/internal/backend"
 	"github.com/mutms/mpd-virt/go/internal/backends"
+	"github.com/mutms/mpd-virt/go/internal/ca"
 	"github.com/mutms/mpd-virt/go/internal/paths"
 	"github.com/mutms/mpd-virt/go/internal/vmid"
 	"github.com/spf13/cobra"
 )
 
-// createCmd provisions a brand-new VM through its backend and then adopts it
-// with the adoption flow. For --backend=container it runs the base image, seeds
-// identity over `container exec`, reads its assigned IP, and hands off — image to
-// adopted VM in one command.
+// createCmd runs a fresh VM from the mpd-vm image on mpdnet, registers it with
+// the gateway, and sets it up over SSH.
 func createCmd() *cobra.Command {
-	var username, backendFlag, image, memory, disk, pubkeyPath string
+	var username, image, memory, pubkeyPath string
 	var cpus int
 	cmd := &cobra.Command{
-		Use:   "create <NNN> --backend=<backend>",
-		Short: "Create a fresh VM from its backend's base image and adopt it",
-		Long: "Creates a fresh VM on its backend and adopts it. Backends: container\n" +
-			"(Apple container, base image --image), utm (Debian cloud image,\n" +
-			"--memory, --cpus, --disk) and proxmox (full clone of the mpd-template VM,\n" +
-			"template_vmid in backends/proxmox.json). parallels VMs are created by hand and adopted.",
+		Use:   "create <NNN>",
+		Short: "Create a VM from the mpd-vm image and set it up",
+		Long: "Runs mpd-<NNN> from the mpd-vm image (container/bin/build.sh) on the\n" +
+			"mpdnet network, registers it with the gateway container (gateway/bin/start.sh)\n" +
+			"and runs `mpd --vm-setup` in it.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := vmid.Parse(args[0])
@@ -36,46 +34,29 @@ func createCmd() *cobra.Command {
 			if err := clearLeftoverState(id); err != nil {
 				return err
 			}
-			// Fall back to the configured default_backend when --backend is
-			// omitted, matching adopt; Parse still rejects an empty backend when
-			// none is configured.
-			if backendFlag == "" {
-				def, err := configuredDefaultBackend()
-				if err != nil {
-					return err
-				}
-				if def != "" {
-					backendFlag = string(def)
-					fmt.Printf("backend %s (default from config.json)\n", backendFlag)
-				}
-			}
-			be, err := backend.Parse(backendFlag)
-			if err != nil {
-				return err
-			}
 			pubkey, err := readPubKey(pubkeyPath)
 			if err != nil {
 				return err
 			}
-			ip, err := backend.Create(cmd.Context(), cmd.OutOrStdout(), id, be, backend.CreateOpts{
-				Image: image, Memory: memory, CPUs: cpus, Disk: disk, User: username, PubKey: pubkey,
+			// The CAs first: an unusable root stops create before any
+			// container exists.
+			if err := ca.LoadOrGenerateVM(id); err != nil {
+				return err
+			}
+			ip, err := backend.Create(cmd.Context(), cmd.OutOrStdout(), id, backends.Container, backend.CreateOpts{
+				Image: image, Memory: memory, CPUs: cpus, User: username, PubKey: pubkey,
 			})
 			if err != nil {
 				return err
 			}
 			fmt.Printf("created %s → %s\n", id.Name(), ip)
-			if err := runAdopt(cmd.Context(), id, ip, username, be); err != nil {
-				return err
-			}
-			return nil
+			return runAdopt(cmd.Context(), id, ip, username, backends.Container)
 		},
 	}
 	cmd.Flags().StringVar(&username, "username", defaultUser(), "dev user to create on the VM")
-	cmd.Flags().StringVar(&backendFlag, "backend", "", "platform to create on ("+backend.List()+") — required unless default_backend is set in config.json")
-	cmd.Flags().StringVar(&image, "image", backends.DefaultContainerImage(), "base image to run — container backend")
-	cmd.Flags().StringVar(&memory, "memory", "12g", "memory: container --memory, or VM RAM (utm)")
-	cmd.Flags().IntVar(&cpus, "cpus", 0, "virtual CPUs — container, utm (default: utm 6, container its own configured default)")
-	cmd.Flags().StringVar(&disk, "disk", "", "VM disk size for utm, e.g. 80g (default 80g; ignored by container)")
+	cmd.Flags().StringVar(&image, "image", backends.DefaultContainerImage(), "image to run")
+	cmd.Flags().StringVar(&memory, "memory", "12g", "memory")
+	cmd.Flags().IntVar(&cpus, "cpus", 8, "virtual CPUs")
 	cmd.Flags().StringVar(&pubkeyPath, "pubkey", "", "public key to authorize (default ~/.ssh/id_ed25519.pub, then id_rsa.pub)")
 	return cmd
 }
