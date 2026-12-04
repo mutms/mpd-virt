@@ -10,7 +10,6 @@ import (
 	"github.com/mutms/mpd-virt/go/internal/host"
 	"github.com/mutms/mpd-virt/go/internal/paths"
 	"github.com/mutms/mpd-virt/go/internal/registry"
-	"github.com/mutms/mpd-virt/go/internal/sshconfig"
 	"github.com/mutms/mpd-virt/go/internal/vmid"
 )
 
@@ -100,10 +99,6 @@ func setupVM(ctx context.Context, id vmid.ID, ip string) error {
 		return fmt.Errorf("registry: %w", err)
 	}
 	pass("registry " + paths.VMRecord(id))
-	if err := sshconfig.Write(); err != nil {
-		return fmt.Errorf("ssh config: %w", err)
-	}
-	pass("~/.ssh/config  (ssh " + id.Name() + " → " + id.LocalName() + ")")
 
 	// create registered the VM with gw before vm-setup brought wg0 up.
 	verifyReachable(ctx, id)

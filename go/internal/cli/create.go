@@ -8,6 +8,7 @@ import (
 
 	"github.com/mutms/mpd-virt/go/internal/ca"
 	"github.com/mutms/mpd-virt/go/internal/paths"
+	"github.com/mutms/mpd-virt/go/internal/sshconfig"
 	"github.com/mutms/mpd-virt/go/internal/vm"
 	"github.com/mutms/mpd-virt/go/internal/vmid"
 	"github.com/spf13/cobra"
@@ -41,6 +42,11 @@ func createCmd() *cobra.Command {
 			// container exists.
 			if err := ca.LoadOrGenerateVM(id); err != nil {
 				return err
+			}
+			// The block is static: write it first, so `ssh mpd-<NNN>`
+			// works even when a later step fails.
+			if err := sshconfig.Write(); err != nil {
+				return fmt.Errorf("ssh config: %w", err)
 			}
 			ip, err := vm.Create(cmd.Context(), cmd.OutOrStdout(), id, vm.CreateOpts{
 				Image: image, Memory: memory, CPUs: cpus, User: devUser(), PubKey: pubkey,
