@@ -27,10 +27,10 @@ VMs sit on `mpdnet`, an internal network: no route out but through
 
 - From a tunnel, gw forwards only to its NAT network (`mpdgw`) — the
   internet and, through the Mac's NAT, the LAN — and drops anything for
-  `10.162.0.0/16`: not the Mac, not gw,
-  not another VM's tunnel. Nothing is forwarded tunnel to tunnel, so VMs
+  `10.160.0.0/14` (`mpdgw`, `mpdnet`, the tunnel, the VM subnets): not the
+  Mac, not gw, not another VM. Nothing is forwarded tunnel to tunnel, so VMs
   cannot reach each other's container subnets.
-- Only the Mac (`10.162.1.1`) may open connections into a tunnel, to reach
+- Only the Mac (`10.160.0.1`) may open connections into a tunnel, to reach
   project URLs, databases and services in `10.163.<NNN>.0/24`.
 - gw itself accepts WireGuard on `mpdnet`, DNS from tunnels, and DNS + HTTP
   from the Mac only.

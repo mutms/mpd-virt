@@ -3,11 +3,11 @@
 # so all of it is applied here on every start, then gw takes over as PID 1.
 set -eu
 
-mpdgw=10.162.1.0/24
-mpdnet=10.162.2.0/24
+mpdgw=10.160.0.0/16
+mpdnet=10.161.0.0/16
 
 # Interface by subnet, not by name: names follow the --network order.
-# First match only: the .254 secondary adds a second line.
+# First match only: the .254.1 secondary adds a second line.
 iface() { ip -o -4 addr show to "$1" | head -n1 | cut -d' ' -f2; }
 
 gwif=$(iface $mpdgw)
@@ -21,13 +21,13 @@ echo 1 >/proc/sys/net/ipv6/conf/all/disable_ipv6
 echo 1 >/proc/sys/net/ipv6/conf/default/disable_ipv6
 echo 1 >/proc/sys/net/ipv4/ip_forward
 
-ip addr replace 10.162.1.254/24 dev "$gwif"
-ip route change $mpdgw dev "$gwif" src 10.162.1.254
-ip addr replace 10.162.2.254/24 dev "$netif"
-ip route change $mpdnet dev "$netif" src 10.162.2.254
+ip addr replace 10.160.254.1/16 dev "$gwif"
+ip route change $mpdgw dev "$gwif" src 10.160.254.1
+ip addr replace 10.161.254.1/16 dev "$netif"
+ip route change $mpdnet dev "$netif" src 10.161.254.1
 # Egress always via mpdgw. podman also adds a default route via mpdnet;
 # outrank it rather than delete it (podman's teardown expects it).
-ip route replace default via 10.162.1.1 dev "$gwif" metric 50
+ip route replace default via 10.160.0.1 dev "$gwif" metric 50
 
 nft -f - <<EOF
 flush ruleset
@@ -38,15 +38,15 @@ table inet gw {
         ct state established,related accept
         meta l4proto icmp accept
         iifname "$netif" udp dport 51820 accept
-        iifname "$gwif" ip saddr 10.162.1.1 meta l4proto { tcp, udp } th dport { 53, 80 } accept
+        iifname "$gwif" ip saddr 10.160.0.1 meta l4proto { tcp, udp } th dport { 53, 80 } accept
         iifname "wg0" meta l4proto { tcp, udp } th dport 53 accept
     }
     chain forward {
         type filter hook forward priority 0; policy drop;
         ct state established,related accept
-        iifname "wg0" ip daddr 10.162.0.0/16 drop
+        iifname "wg0" ip daddr 10.160.0.0/14 drop
         iifname "wg0" oifname "$gwif" accept
-        iifname "$gwif" ip saddr 10.162.1.1 oifname "wg0" accept
+        iifname "$gwif" ip saddr 10.160.0.1 oifname "wg0" accept
     }
 }
 table ip nat {
@@ -71,7 +71,7 @@ mkdir -p /run/gw
 : >/run/gw/servers.hosts
 # mpd.test is answered here, never forwarded: the Mac sends it back to gw.
 # VM zones go to the VM (servers-file), other names from servers.hosts.
-dnsmasq --listen-address=10.162.0.1 --listen-address=10.162.1.254 --bind-dynamic --no-hosts \
+dnsmasq --listen-address=10.162.0.1 --listen-address=10.160.254.1 --bind-dynamic --no-hosts \
     --local=/mpd.test/ --addn-hosts=/run/gw/servers.hosts \
     --servers-file=/run/gw/dnsmasq-servers --pid-file=/run/gw/dnsmasq.pid
 

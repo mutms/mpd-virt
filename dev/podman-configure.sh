@@ -5,7 +5,7 @@
 # bridge being recreated or a reboot: rerun then. Idempotent.
 set -eu
 
-gw=10.162.1.254
+gw=10.160.254.1
 
 if ! sudo podman network exists mpdgw; then
     echo "no mpdgw network yet: create the gw first" >&2

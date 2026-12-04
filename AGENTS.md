@@ -38,20 +38,20 @@ deliberately does not resolve.
 
 | Network | Subnet | Members |
 |---|---|---|
-| `mpdgw` | `10.162.1.0/24`, NAT | the Mac `.1`, gw (`.254` fixed), `mpd-dummy` |
-| `mpdnet` | `10.162.2.0/24`, `--internal` | the Mac `.1`, gw (`.254` fixed), the VMs |
+| `mpdgw` | `10.160.0.0/16`, NAT | the Mac `.0.1`, gw (`.254.1` fixed), `mpd-dummy` |
+| `mpdnet` | `10.161.0.0/16`, `--internal` | the Mac `.0.1`, gw (`.254.1` fixed), the VMs |
 | tunnel | `10.162.0.0/24`, WireGuard | gw `.1`, VM `NNN` at `.NNN` |
 | VM `NNN` | `10.163.<NNN>.0/24` | the VM's podman containers |
 
 - gw is attached to `mpdgw` first, so its default route goes out to the
-  internet. Its automatic addresses are unpredictable; `gw-init` adds `.254`
+  internet. Its automatic addresses are unpredictable; `gw-init` adds `.254.1`
   on both networks, finding each interface by subnet, not name.
-- VMs have no way out but the tunnel: `wg0` dials `10.162.2.254:51820`
+- VMs have no way out but the tunnel: `wg0` dials `10.161.254.1:51820`
   (keepalive 25) and routes everything through it; DNS is gw's dnsmasq at
   `10.162.0.1`. Their own firewall (mpd) limits their link to ssh from the Mac,
   WireGuard to gw and mDNS.
 - The Mac reaches project URLs through gw: a route `10.163.0.0/16 via
-  10.162.1.254` and `/etc/resolver/mpd.test` → `10.162.1.254`. gw's dnsmasq
+  10.160.254.1` and `/etc/resolver/mpd.test` → `10.160.254.1`. gw's dnsmasq
   forwards `<NNN>.mpd.test` to `10.163.<NNN>.1` through the tunnel.
 - A network's bridge disappears when its last container stops, taking the
   Mac's route with it; `mpd-dummy` (`debian:trixie`, `sleep infinity`) keeps
@@ -69,12 +69,12 @@ and the volume `mpd-gw-state` if missing, starts `mpd-dummy` and `mpd-gw`
 (2 CPUs, 1G), and prints the Mac's `sudo` commands (route once per boot,
 resolver once). It never runs `sudo` on macOS.
 
-`gw-init` (the entrypoint) applies everything on every start: `.254`
+`gw-init` (the entrypoint) applies everything on every start: `.254.1`
 addresses, sysctls, the nft ruleset, `wireguard-go wg0` (no kernel
 WireGuard on Apple) with its key on the volume, dnsmasq, then execs `gw`.
 
 `gw` (Go, `gateway/go`): with no arguments it applies the registered peers
-and serves a status page on `10.162.1.254:80`. Commands, run through
+and serves a status page on `10.160.254.1:80`. Commands, run through
 `container exec mpd-gw gw …`: `version`, `pubkey`, `peer add NNN KEY`,
 `peer remove NNN`, `peer list`, `server add NAME IP`, `server remove NAME`,
 `server list`. A peer is a file in `/var/lib/gw/peers/` holding the VM's
@@ -140,7 +140,7 @@ next write.
 {
   "id": "141",
   "name": "mpd-141",
-  "ip": "10.162.2.20",
+  "ip": "10.161.0.20",
   "authorized_keys": [
     "ssh-ed25519 AAAAC3Nz… second-device"
   ]

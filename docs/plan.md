@@ -8,19 +8,19 @@ Working plan for the `nextgen` branch (Apple `container` only + gw container).
 
 | What | Value |
 |---|---|
-| `mpdgw` | `10.162.1.0/24`, NAT, gw only; attached first, so gw's default route |
-| `mpdnet` | `10.162.2.0/24`, `--internal`; VMs + gw |
-| Mac | `.1` on both (vmnet gateway) |
-| gw | automatic address + fixed secondary `.254` on each network, added by gw's entrypoint, interface found by subnet |
-| WireGuard endpoint | `10.162.2.254:51820`; VMs dial in with keepalive |
+| `mpdgw` | `10.160.0.0/16`, NAT, gw only; attached first, so gw's default route |
+| `mpdnet` | `10.161.0.0/16`, `--internal`; VMs + gw |
+| Mac | `.0.1` on both (vmnet gateway) |
+| gw | automatic address + fixed secondary `.254.1` on each network (`.254.0/24` is for fixed addresses; the allocator counts up from `.0.2`), added by gw's entrypoint, interface found by subnet |
+| WireGuard endpoint | `10.161.254.1:51820`; VMs dial in with keepalive |
 | WireGuard tunnel | `10.162.0.0/24`: gw `10.162.0.1`, VM NNN `10.162.0.<NNN>` |
-| Mac route | `10.163.0.0/16 via 10.162.1.254` |
-| Mac DNS for `mpd.test` | `10.162.1.254` (dnsmasq in gw) |
-| gw status page | `10.162.1.254:80` |
+| Mac route | `10.163.0.0/16 via 10.160.254.1` |
+| Mac DNS for `mpd.test` | `10.160.254.1` (dnsmasq in gw) |
+| gw status page | `10.160.254.1:80` |
 | Mac → VM ssh | `mpd-<NNN>.local` (avahi on mpdnet) |
 
-VMs see only gw's mpdnet `.254` (WireGuard); Mac-facing gw services listen
-on mpdgw `.254` only.
+VMs see only gw's mpdnet `.254.1` (WireGuard); Mac-facing gw services listen
+on mpdgw `.254.1` only.
 
 ## Gateway
 
@@ -31,7 +31,7 @@ copied in), like mdl-demo:
   force), creates `mpdgw`, `mpdnet` and volume `mpd-gw-state` if missing,
   runs `mpd-dummy` and `mpd-gw`, prints the host commands.
 - `gateway/container/`: multi-stage Containerfile (pinned upstream Go) and
-  `gw-init`, which applies `.254`, sysctls, nftables, wireguard-go (key on
+  `gw-init`, which applies `.254.1`, sysctls, nftables, wireguard-go (key on
   the volume) and dnsmasq on every start, then execs `gw`.
 - `gateway/go/`: the `gw` daemon. VM registration, run by
   mpd-virt via `container exec mpd-gw`: `gw pubkey`, `gw peer add NNN
@@ -108,8 +108,9 @@ that accepts Apple's flags and prints Apple's output:
 
 - `run`: `--network name,k=v`, `--read-only-path NONE` (writable
   `/proc/sys/net` only), `/dev/net/tun` and hostname = name, as on a VM.
-- `network create`: `--ip-range .2-.253` keeps `.254` free; `--internal`
-  gets a default route via `.1`, as vmnet does.
+- `network create`: a `/16` gets `--ip-range .0.2-.253.254`, keeping
+  `.254.0/24` free; `--internal` gets a default route via `.0.1`, as vmnet
+  does.
 - `inspect`, `ls -q`, `ls --format json`, `system version --format json`:
   Apple's JSON shape and "container not found" error, checked against
   mpd-virt's own parsers.
@@ -122,9 +123,9 @@ Section 10 of `redesign.md`: the whole layout above works end to end.
 Findings that shape the code:
 
 - Primary IPv4 addresses are never predictable (not reused across network
-  recreation or container restart) — only `.254` and the tunnel are fixed.
+  recreation or container restart) — only `.254.1` and the tunnel are fixed.
 - Interface order follows `--network` order and survives restart.
-- A restart loses `.254`, sysctls and nft rules: gw's entrypoint applies
+- A restart loses `.254.1`, sysctls and nft rules: gw's entrypoint applies
   everything on every start. Interface lookup by subnet takes the first
-  match (`.254` adds a second).
-- VMs on mpdnet reach the Mac (`.1`) but not mpdgw `.254`.
+  match (`.254.1` adds a second).
+- VMs on mpdnet reach the Mac (`.0.1`) but not mpdgw `.254.1`.

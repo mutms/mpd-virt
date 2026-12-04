@@ -21,7 +21,7 @@ import (
 var version = "dev"
 
 // macAddr is gw's fixed address on mpdgw, the network the Mac shares.
-const macAddr = "10.162.1.254:80"
+const macAddr = "10.160.254.1:80"
 
 const keyFile = "/var/lib/gw/wg.key"
 

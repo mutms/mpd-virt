@@ -17,7 +17,7 @@ import (
 // Name is the gateway container's name.
 const Name = "mpd-gw"
 
-// Network is the internal network VMs run on; gw is .254 there.
+// Network is the internal network VMs run on; gw is 10.161.254.1 there.
 const Network = "mpdnet"
 
 func gw(ctx context.Context, args ...string) (string, error) {

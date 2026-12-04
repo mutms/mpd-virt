@@ -15,8 +15,9 @@
 #     /var/lib/containers on a real filesystem (an anonymous volume,
 #     removed by delete) so podman runs inside, and its own /etc/hosts
 #     (podman's bind mount cannot be replaced by rename)
-#   network create: --subnet x.y.z.0/24 keeps .254 out of the allocator;
-#     --internal gets a default route via .1 (the host), as on vmnet
+#   network create: --subnet x.y.0.0/16 keeps x.y.254.0/24 out of the
+#     allocator; --internal gets a default route via x.y.0.1 (the host), as
+#     on vmnet
 # Everything else passes through to podman.
 set -euo pipefail
 
@@ -177,10 +178,10 @@ network)
             esac
         done
         extra=()
-        if [[ $s =~ ^([0-9]+\.[0-9]+\.[0-9]+)\.0/24$ ]]; then
+        if [[ $s =~ ^([0-9]+\.[0-9]+)\.0\.0/16$ ]]; then
             n=${BASH_REMATCH[1]}
-            [ -z "$own_range" ] && extra+=(--ip-range "$n.2-$n.253")
-            [ -n "$internal" ] && [ -z "$own_route" ] && extra+=(--route "0.0.0.0/0,$n.1")
+            [ -z "$own_range" ] && extra+=(--ip-range "$n.0.2-$n.253.254")
+            [ -n "$internal" ] && [ -z "$own_route" ] && extra+=(--route "0.0.0.0/0,$n.0.1")
         fi
         pm network create "${extra[@]}" "$@"
         ;;

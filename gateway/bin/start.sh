@@ -13,10 +13,23 @@ if [ -n "$rebuild" ] || ! container image inspect localhost/mpd-gw >/dev/null 2>
     container build -t localhost/mpd-gw --build-arg VERSION="$version" -f container/Containerfile .
 fi
 
-container network inspect mpdgw >/dev/null 2>&1 ||
-    container network create --subnet 10.162.1.0/24 mpdgw
-container network inspect mpdnet >/dev/null 2>&1 ||
-    container network create --internal --subnet 10.162.2.0/24 mpdnet
+# network NAME SUBNET [FLAG]: create it if missing, refuse one with another
+# subnet (left from an older layout).
+network() {
+    if out=$(container network inspect "$1" 2>/dev/null); then
+        case "$out" in
+        *"${2%/*}"*) ;; # the address only: JSON may escape the slash
+        *)
+            echo "network $1 is not $2: run mpd-virt uninstall, then this again" >&2
+            exit 1
+            ;;
+        esac
+    else
+        container network create $3 --subnet "$2" "$1"
+    fi
+}
+network mpdgw 10.160.0.0/16 ""
+network mpdnet 10.161.0.0/16 --internal
 container volume inspect mpd-gw-state >/dev/null 2>&1 ||
     container volume create mpd-gw-state
 
@@ -44,10 +57,10 @@ if [ "$(uname)" = Darwin ]; then
     cat <<'EOF'
 
 Route the VMs' container subnets via gw (once per boot):
-  sudo route -n add -net 10.163.0.0/16 10.162.1.254
+  sudo route -n add -net 10.163.0.0/16 10.160.254.1
 mpd.test DNS via gw (once):
   sudo mkdir -p /etc/resolver
-  echo nameserver 10.162.1.254 | sudo tee /etc/resolver/mpd.test
+  echo nameserver 10.160.254.1 | sudo tee /etc/resolver/mpd.test
 EOF
 else
     # Linux is the dev emulation: route + DNS via sudo, idempotent.

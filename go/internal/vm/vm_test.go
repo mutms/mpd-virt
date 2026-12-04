@@ -18,7 +18,7 @@ const inspectFixture = `[
     "configuration" : { "id" : "mpd-181", "networks" : [ { "network" : "mpdnet" } ] },
     "id" : "mpd-181",
     "status" : {
-      "networks" : [ { "ipv4Address" : "10.162.2.26/24", "network" : "mpdnet" } ],
+      "networks" : [ { "ipv4Address" : "10.161.0.26/24", "network" : "mpdnet" } ],
       "state" : "running"
     }
   }
@@ -26,10 +26,10 @@ const inspectFixture = `[
 
 func TestParseIP(t *testing.T) {
 	got, err := parseIP(inspectFixture)
-	if err != nil || got != "10.162.2.26" {
-		t.Errorf("parseIP = %q, %v; want 10.162.2.26 (mask stripped)", got, err)
+	if err != nil || got != "10.161.0.26" {
+		t.Errorf("parseIP = %q, %v; want 10.161.0.26 (mask stripped)", got, err)
 	}
-	bad := strings.Replace(inspectFixture, "10.162.2.26/24", "10.0.0.1 -oProxyCommand=x", 1)
+	bad := strings.Replace(inspectFixture, "10.161.0.26/24", "10.0.0.1 -oProxyCommand=x", 1)
 	if got, err := parseIP(bad); err == nil {
 		t.Errorf("a non-address must not pass, got %q", got)
 	}
@@ -179,7 +179,7 @@ func TestStartSkipsRunning(t *testing.T) {
 	sshReachable = func(context.Context, string) bool { return true }
 	t.Cleanup(func() { sshReachable = orig })
 	ip, err := Start(context.Background(), io.Discard, id(t))
-	if err != nil || ip != "10.162.2.26" {
+	if err != nil || ip != "10.161.0.26" {
 		t.Fatalf("Start = %q, %v", ip, err)
 	}
 	if f.ran("start") {

@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.2.0
 
 ### Changed
 
@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `~/.mpd-virt/config.json`. `vm.json` keeps only id, name, ip and
   `authorized_keys`; `list` shows NNN, NAME, IP and SSH (`--json` field
   `overlay` is now `gw`).
+- Gateway networks are `/16`s with gw on a fixed `.254.1`, far from the
+  allocator: `mpdgw` `10.160.0.0/16`, `mpdnet` `10.161.0.0/16`.
+  Upgrading from the `/24` layout means recreating every VM: push your
+  work, run `mpd-virt uninstall`, then `gateway/bin/start.sh --rebuild`,
+  the `sudo` commands it prints, `container/bin/build.sh` and
+  `mpd-virt create`. `start.sh` refuses the old networks.
 - `/dev/shm` in a VM is half its memory instead of the runtime's 64M.
 - `uninstall` deletes every VM and the gateway (typed `uninstall`, no `--yes`) and keeps
   your own `config.json`, `assets/` and `installers/` besides `vm.env` and

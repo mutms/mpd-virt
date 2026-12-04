@@ -2,7 +2,10 @@
 
 A test log. Sections 0–11 are the experiments the design came from (their
 names — `gw`, `c1`, `mpdtest` — are throwaway); 12–14 are runbooks for the
-current code. Results are at the end.
+current code. Results are at the end. Sections 10–12 and their results use
+the first layout, `/24` networks with gw at `.254` (`10.162.1.0/24`,
+`10.162.2.0/24`); the code now uses `10.160.0.0/16` and `10.161.0.0/16`
+with gw at `.254.1` (section 15).
 
 ## 0. Setup
 
@@ -478,6 +481,32 @@ open https://exttests.101.mpd.test/
 
 For the OCI mirror, write `{"oci_mirror_location": "devoci.mpd.test:<port>"}`
 to `~/.mpd-virt/config.json`, then `mpd-virt update 101`.
+
+## 15. Renumber to the /16 networks
+
+On a Mac already on nextgen with the `/24` networks (`start.sh` refuses
+them). Pull mpd and mpd-virt first.
+
+```sh
+cd ~/Developer/mpd-virt && make install
+mpd-virt uninstall
+sudo route -n delete -net 10.163.0.0/16
+gateway/bin/start.sh --rebuild
+```
+
+Run the `sudo` route and resolver commands `start.sh` prints, then:
+
+```sh
+container network inspect mpdgw mpdnet
+curl -s http://10.160.254.1/
+container/bin/build.sh
+mpd-virt create 101
+ssh mpd-101 ip route
+ssh mpd-101 sudo wg show
+mpd-virt gw server add git.mpd.test 10.1.10.101
+mpd-virt gw server add devoci.mpd.test 10.1.10.103
+open https://exttests.101.mpd.test/
+```
 
 ## Cleanup
 

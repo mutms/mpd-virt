@@ -22,7 +22,7 @@ func mustID(t *testing.T, s string) vmid.ID {
 // renderRow paints a row green only when the VM is reachable now (SSH up) AND
 // registered with gw AND colour is on; any one off leaves the row plain.
 func TestRenderRow(t *testing.T) {
-	e := registry.Entry{ID: mustID(t, "150"), IP: "10.162.2.20"}
+	e := registry.Entry{ID: mustID(t, "150"), IP: "10.161.0.20"}
 
 	green := renderRow(e, "up", true, true)
 	if !strings.HasPrefix(green, ansiGreen) || !strings.HasSuffix(green, ansiReset+"\n") {
