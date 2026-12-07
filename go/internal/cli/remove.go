@@ -48,7 +48,7 @@ func removeCmd() *cobra.Command {
 			if err := removeVM(cmd.Context(), cmd.OutOrStdout(), id); err != nil {
 				return err
 			}
-			pass("~/.mpd-virt/" + id.String() + "/ and the pinned host key removed (the root CA survives)")
+			pass("~/.mpd-virt/" + id.String() + "/ and the pinned host keys removed")
 			fmt.Printf("\n✓ %s removed.\n", id.Name())
 			return nil
 		},
