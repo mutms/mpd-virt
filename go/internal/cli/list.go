@@ -46,7 +46,7 @@ func listCmd() *cobra.Command {
 	return cmd
 }
 
-const listRow = "%-4s %-8s %-16s %s\n"
+const listRow = "%-4s %-8s %-16s %-8s %s\n"
 
 // probeRows resolves every entry's SSH column concurrently, aligned to
 // entries by index, so the listing is only as slow as the slowest VM.
@@ -105,13 +105,13 @@ var colorEnabled = func() bool {
 // headerLine is the table header, printed before the probes so the table's
 // shape appears immediately rather than after the slowest dial.
 func headerLine() string {
-	return fmt.Sprintf(listRow, "NNN", "NAME", "IP", "SSH")
+	return fmt.Sprintf(listRow, "NNN", "NAME", "IP", "SSH", "DESCRIPTION")
 }
 
 // renderRow formats one VM's row and paints it green only when the VM is
 // both reachable (SSH up) and registered with gw — the VMs whose sites work.
 func renderRow(e registry.Entry, ssh string, onGW, color bool) string {
-	row := fmt.Sprintf(listRow, e.ID.String(), e.ID.Name(), e.IP, ssh)
+	row := strings.TrimRight(fmt.Sprintf(listRow, e.ID.String(), e.ID.Name(), e.IP, ssh, e.Description), " \n") + "\n"
 	if color && onGW && ssh == sshUp {
 		return ansiGreen + strings.TrimSuffix(row, "\n") + ansiReset + "\n"
 	}
@@ -132,15 +132,16 @@ func printListJSON(ctx context.Context, entries []registry.Entry) error {
 	probes := probeRows(ctx, entries)
 	onGW := gwPeers()
 	type row struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-		IP   string `json:"ip"`
-		SSH  string `json:"ssh"`
-		GW   bool   `json:"gw"`
+		ID          string `json:"id"`
+		Name        string `json:"name"`
+		IP          string `json:"ip"`
+		SSH         string `json:"ssh"`
+		GW          bool   `json:"gw"`
+		Description string `json:"description"`
 	}
 	rows := make([]row, 0, len(entries))
 	for i, e := range entries {
-		rows = append(rows, row{e.ID.String(), e.ID.Name(), e.IP, probes[i], onGW[e.ID.String()]})
+		rows = append(rows, row{e.ID.String(), e.ID.Name(), e.IP, probes[i], onGW[e.ID.String()], e.Description})
 	}
 	b, err := json.MarshalIndent(rows, "", "  ")
 	if err != nil {

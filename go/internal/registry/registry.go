@@ -18,12 +18,14 @@ import (
 	"github.com/mutms/mpd-virt/go/internal/vmid"
 )
 
-// Entry is one VM's record: its last known address, and AuthorizedKeys, the
-// developer's own extra ssh public keys to authorize on the VM (a second
-// device, a CI runner), edited by hand in vm.json.
+// Entry is one VM's record: its last known address, a Description given at
+// create, and AuthorizedKeys, the developer's own extra ssh public keys to
+// authorize on the VM (a second device, a CI runner). Both are edited by
+// hand in vm.json afterwards.
 type Entry struct {
 	ID             vmid.ID
 	IP             string
+	Description    string
 	AuthorizedKeys []string
 }
 
@@ -33,20 +35,24 @@ type record struct {
 	ID             string   `json:"id"`
 	Name           string   `json:"name"`
 	IP             string   `json:"ip"`
+	Description    string   `json:"description"`
 	AuthorizedKeys []string `json:"authorized_keys"`
 }
 
-// Save writes vm.json, creating the <NNN>/ directory as needed. A nil
-// AuthorizedKeys keeps what the file already has: the verbs only ever record
-// the address, and must not wipe keys edited in by hand.
+// Save writes vm.json, creating the <NNN>/ directory as needed. An empty
+// Description and a nil AuthorizedKeys keep what the file already has: the
+// verbs only ever record the address, and must not wipe hand edits.
 func Save(e Entry) error {
 	if err := os.MkdirAll(paths.VMDir(e.ID), 0o700); err != nil {
 		return err
 	}
-	keys := e.AuthorizedKeys
-	if keys == nil {
-		if prev, err := Load(e.ID); err == nil {
+	keys, desc := e.AuthorizedKeys, e.Description
+	if prev, err := Load(e.ID); err == nil {
+		if keys == nil {
 			keys = prev.AuthorizedKeys
+		}
+		if desc == "" {
+			desc = prev.Description
 		}
 	}
 	// [] rather than null: the field is always there, ready to edit.
@@ -57,6 +63,7 @@ func Save(e Entry) error {
 		ID:             e.ID.String(),
 		Name:           e.ID.Name(),
 		IP:             e.IP,
+		Description:    desc,
 		AuthorizedKeys: keys,
 	}, "", "  ")
 	if err != nil {
@@ -101,7 +108,7 @@ func Load(id vmid.ID) (Entry, error) {
 	if len(keys) == 0 {
 		keys = nil
 	}
-	return Entry{ID: id, IP: ip, AuthorizedKeys: keys}, nil
+	return Entry{ID: id, IP: ip, Description: strings.TrimSpace(rec.Description), AuthorizedKeys: keys}, nil
 }
 
 // Remove deletes a VM's <NNN>/ dir entirely. It does not touch

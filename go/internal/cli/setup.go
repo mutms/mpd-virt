@@ -41,7 +41,7 @@ func devUser() string {
 // setupVM takes a VM create has just started over ssh: it checks that the
 // machine answering is the VM meant, pushes the CA and the developer's own
 // files, runs `mpd --vm-setup`, and records the VM.
-func setupVM(ctx context.Context, id vmid.ID, ip string) error {
+func setupVM(ctx context.Context, id vmid.ID, ip, desc string) error {
 	t, err := vmTarget(ctx, id, ip)
 	if err != nil {
 		return err
@@ -99,7 +99,7 @@ func setupVM(ctx context.Context, id vmid.ID, ip string) error {
 		return err
 	}
 
-	if err := registry.Save(registry.Entry{ID: id, IP: ip}); err != nil {
+	if err := registry.Save(registry.Entry{ID: id, IP: ip, Description: desc}); err != nil {
 		return fmt.Errorf("registry: %w", err)
 	}
 	pass("registry " + paths.VMRecord(id))

@@ -76,3 +76,16 @@ func TestEntryStateRunningFallsThroughToDial(t *testing.T) {
 		}
 	}
 }
+
+// The description is the last column; without one the row has no trailing
+// spaces.
+func TestRenderRowDescription(t *testing.T) {
+	e := registry.Entry{ID: mustID(t, "150"), IP: "10.161.0.20", Description: "moodle 5.0 plugins"}
+	if got := renderRow(e, "up", false, false); !strings.HasSuffix(got, "up       moodle 5.0 plugins\n") {
+		t.Errorf("row %q", got)
+	}
+	e.Description = ""
+	if got := renderRow(e, "up", false, false); !strings.HasSuffix(got, "up\n") {
+		t.Errorf("row %q", got)
+	}
+}

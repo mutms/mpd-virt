@@ -92,12 +92,12 @@ NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 
 | Verb | Args | Role |
 |---|---|---|
-| `create <NNN>` | `--image= --memory= --cpus=` | Stops unless `mpd-gw` runs and the image exists. Adds missing ssh-config blocks first (so `ssh mpd-<NNN>` works if a later step fails), then runs `mpd-<NNN>` from `mpd-vm` (default) on `mpdnet`, `--memory 12g --cpus 8` by default. Over `container exec`: the dev user (passwordless sudo, `~/.ssh/mpd_key.pub`), `/opt/mpd` and `/var/lib/mpd` handed to it, `/etc/mpd/gw.json` (gw's key — this makes the VM managed for mpd), the VM's WireGuard key, then `gw peer add` — before `mpd --vm-setup`, which needs the tunnel. Then over SSH: pins the host key, pushes the per-VM CA, assets, installers, env, OCI mirror, runs `mpd --vm-setup`, writes the registry, and checks DNS, CA trust and the `exttests` site through gw. |
+| `create <NNN> [description]` | `--image= --memory= --cpus=` | Stops unless `mpd-gw` runs and the image exists. Adds missing ssh-config blocks first (so `ssh mpd-<NNN>` works if a later step fails), then runs `mpd-<NNN>` from `mpd-vm` (default) on `mpdnet`, `--memory 12g --cpus 8` by default. Over `container exec`: the dev user (passwordless sudo, `~/.ssh/mpd_key.pub`), `/opt/mpd` and `/var/lib/mpd` handed to it, `/etc/mpd/gw.json` (gw's key — this makes the VM managed for mpd), the VM's WireGuard key, then `gw peer add` — before `mpd --vm-setup`, which needs the tunnel. Then over SSH: pins the host key, pushes the per-VM CA, assets, installers, env, OCI mirror, runs `mpd --vm-setup`, writes the registry, and checks DNS, CA trust and the `exttests` site through gw. |
 | `start <NNN>` | — | Starts the VM (a no-op if running), records its address, refreshes env and authorized keys, re-runs `gw peer add` and restarts `wg-quick@wg0` — so after a gw restart, `start` reconnects a running VM at once — then checks as `create` does. |
 | `stop <NNN>` | — | `sudo systemctl poweroff` in the guest and waits until the container is stopped; `container stop --time 30` if the guest is unreachable. Stays registered with gw. |
 | `update <NNN>` | — | Refreshes assets, installers, env, OCI mirror, authorized keys; runs mpd's bootstrap step 20 from GitHub and `mpd --vm-upgrade`; reconnects to gw and checks. |
 | `remove <NNN>` | `--yes` | `gw peer remove`, stops and deletes the container, deletes `~/.mpd-virt/<NNN>/` and the VM's pinned host key. Keeps the root CA. |
-| `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe. Green when up and registered with gw. |
+| `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe and their description. Green when up and registered with gw. |
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
 | `cert <name>…` | — | A certificate for a LAN server (names under `mpd.test`, outside VM zones) from the root CA: `~/.mpd-virt/certs/<name>.pem` and `<name>-key.pem`. A new key every run; installing it is yours. |
 | `gw <command…>` | — | Runs `gw <command…>` in `mpd-gw`, e.g. `mpd-virt gw server add git.mpd.test 10.1.10.101`, `gw server list`, `gw peer list`. |
@@ -161,6 +161,7 @@ IDE relay) carries that key and none of your others.
   "id": "141",
   "name": "mpd-141",
   "ip": "10.161.0.20",
+  "description": "moodle 5.0 plugins",
   "authorized_keys": [
     "ssh-ed25519 AAAAC3Nz… second-device"
   ]
@@ -168,7 +169,8 @@ IDE relay) carries that key and none of your others.
 ```
 
 The directory name is the authoritative id; an `id` that disagrees is
-refused. The dev user is always the Mac's own. `authorized_keys` is yours: extra public keys (plain
+refused. The dev user is always the Mac's own. `description` is the note
+given to `create`, shown by `list`; edit it here. `authorized_keys` is yours: extra public keys (plain
 `type base64 [comment]`) that `start`/`update` converge into a delimited
 managed block of the dev user's `~/.ssh/authorized_keys`; the key you reach
 the VM with lives outside the block and is never touched.

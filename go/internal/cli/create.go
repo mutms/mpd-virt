@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/mutms/mpd-virt/go/internal/ca"
 	"github.com/mutms/mpd-virt/go/internal/paths"
@@ -18,12 +19,13 @@ func createCmd() *cobra.Command {
 	var image, memory string
 	var cpus int
 	cmd := &cobra.Command{
-		Use:   "create <NNN>",
+		Use:   "create <NNN> [description]",
 		Short: "Create a VM from the mpd-vm image and set it up",
 		Long: "Runs mpd-<NNN> from the mpd-vm image (container/bin/build.sh) on the\n" +
 			"mpdnet network, registers it with the gateway container (gateway/bin/start.sh)\n" +
-			"and runs `mpd --vm-setup` in it.",
-		Args: cobra.ExactArgs(1),
+			"and runs `mpd --vm-setup` in it. The description is a short note for\n" +
+			"`mpd-virt list`; change it later in ~/.mpd-virt/<NNN>/vm.json.",
+		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := vmid.Parse(args[0])
 			if err != nil {
@@ -53,7 +55,11 @@ func createCmd() *cobra.Command {
 				return err
 			}
 			fmt.Printf("created %s → %s\n", id.Name(), ip)
-			return setupVM(cmd.Context(), id, ip)
+			desc := ""
+			if len(args) == 2 {
+				desc = strings.TrimSpace(args[1])
+			}
+			return setupVM(cmd.Context(), id, ip, desc)
 		},
 	}
 	cmd.Flags().StringVar(&image, "image", vm.DefaultImage, "image to run")

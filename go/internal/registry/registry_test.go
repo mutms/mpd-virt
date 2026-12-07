@@ -130,3 +130,23 @@ func TestLoadRejects(t *testing.T) {
 		t.Errorf("a valid record should load: %v", err)
 	}
 }
+
+// The description given at create survives the address-only saves the
+// other verbs make.
+func TestDescriptionKept(t *testing.T) {
+	t.Setenv("MPD_VIRT_TEST_ROOT", t.TempDir())
+	id := mustID(t, "150")
+	if err := Save(Entry{ID: id, IP: "10.1.10.150", Description: "moodle 5.0 plugins"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(Entry{ID: id, IP: "10.1.10.151"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Description != "moodle 5.0 plugins" || got.IP != "10.1.10.151" {
+		t.Errorf("got %+v", got)
+	}
+}
