@@ -5,11 +5,11 @@
 //	    UserKnownHostsFile "~/.mpd-virt/known_hosts/%n"
 //
 //	Host vscode.vm.???.mpd.test
-//	    ... vscode-start, with ~/.ssh/mpd_key and its own agent if you have one
+//	    ... vscode-start
 //
-// A block is appended only when its Host line is missing; after that the
-// file is yours and mpd-virt never edits it. The vscode block depends on
-// whether ~/.ssh/mpd_key.pub exists when it is written. Nothing in either
+// With ~/.ssh/mpd_key.pub, both also log in with that key alone, through
+// its own agent. A block is appended only when its Host line is missing;
+// after that the file is yours and mpd-virt never edits it. Nothing in either
 // block is per VM: %n picks the VM's own pin file. See AGENTS.md, "ssh-config".
 //
 // MPD_VIRT_TEST_SSH_CONFIG points the blocks at another file — a test-only
@@ -43,33 +43,35 @@ func quote(p string) string { return "\"" + p + "\"" }
 func blocks() []string {
 	knownHosts := quote(filepath.Join(paths.KnownHostsDir(), "%n"))
 	return []string{
-		strings.Join([]string{
+		strings.Join(append([]string{
 			Hosts[0],
 			"    HostName %h.local",
 			"    UserKnownHostsFile " + knownHosts,
-		}, "\n"),
-		strings.Join(vscodeLines(knownHosts), "\n"),
+		}, keyLines()...), "\n"),
+		strings.Join(append(append([]string{
+			Hosts[1],
+			"    UserKnownHostsFile " + knownHosts,
+		}, keyLines()...),
+			"    ForwardAgent no",
+			"    RemoteCommand /opt/mpd/assets/vm/bin/vscode-start",
+			"    RequestTTY yes",
+		), "\n"),
 	}
 }
 
-// vscodeLines uses ~/.ssh/mpd_key alone, through its own agent, when you
-// have one: -A then forwards that key and nothing else. Without it, your
-// default keys apply. Without -A nothing is forwarded either way.
-func vscodeLines(knownHosts string) []string {
-	lines := []string{Hosts[1], "    UserKnownHostsFile " + knownHosts}
-	if _, err := os.Stat(paths.MPDKey() + ".pub"); err == nil {
-		lines = append(lines,
-			"    IdentityFile "+quote(paths.MPDKey()),
-			"    IdentitiesOnly yes",
-			"    IdentityAgent "+quote(paths.MPDAgent()),
-			"    AddKeysToAgent yes",
-		)
+// keyLines uses ~/.ssh/mpd_key alone, through its own agent, when you have
+// one: a forwarded agent then carries that key and nothing else. Without
+// it, your default keys and agent apply.
+func keyLines() []string {
+	if _, err := os.Stat(paths.MPDKey() + ".pub"); err != nil {
+		return nil
 	}
-	return append(lines,
-		"    ForwardAgent no",
-		"    RemoteCommand /opt/mpd/assets/vm/bin/vscode-start",
-		"    RequestTTY yes",
-	)
+	return []string{
+		"    IdentityFile " + quote(paths.MPDKey()),
+		"    IdentitiesOnly yes",
+		"    IdentityAgent " + quote(paths.MPDAgent()),
+		"    AddKeysToAgent yes",
+	}
 }
 
 // Write appends every block whose Host line is not in the file yet,

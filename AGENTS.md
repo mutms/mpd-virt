@@ -118,13 +118,14 @@ them is per VM:
 Host mpd-???
     HostName %h.local
     UserKnownHostsFile "~/.mpd-virt/known_hosts/%n"
-
-Host vscode.vm.???.mpd.test
-    UserKnownHostsFile "~/.mpd-virt/known_hosts/%n"
     IdentityFile "~/.ssh/mpd_key"                  only with ~/.ssh/mpd_key.pub
     IdentitiesOnly yes                             only with ~/.ssh/mpd_key.pub
     IdentityAgent "~/.mpd-virt/mpd-agent.sock"     only with ~/.ssh/mpd_key.pub
     AddKeysToAgent yes                             only with ~/.ssh/mpd_key.pub
+
+Host vscode.vm.???.mpd.test
+    UserKnownHostsFile "~/.mpd-virt/known_hosts/%n"
+    (the same four mpd_key lines)
     ForwardAgent no
     RemoteCommand /opt/mpd/assets/vm/bin/vscode-start
     RequestTTY yes
@@ -144,12 +145,12 @@ browser editor can push.
 `~/.ssh/mpd_key` is optional: your key for mpd VMs, and for whichever git
 hosts you register it with. If `~/.ssh/mpd_key.pub` exists, `create`,
 `start` and `update` add it to every VM's managed `authorized_keys`
-block, and the vscode block logs in with it alone through an agent of its
-own (`~/.mpd-virt/mpd-agent.sock`, started by `create` and `start` when
-none answers). So `-A` forwards that key and none of your others. Without
-it, the block uses your default keys, and `-A` forwards your usual agent.
-The block is written once: if you create `mpd_key` later, delete the
-block and run `mpd-virt start <NNN>` to write it again.
+block, and both blocks log in with it alone through an agent of its own
+(`~/.mpd-virt/mpd-agent.sock`, started by `create` and `start` when none
+answers). So a forwarded agent (`-A`, an IDE relay) carries that key and
+none of your others. Without it, the blocks use your default keys and
+agent. The blocks are written once: if you create `mpd_key` later, delete
+them and run `mpd-virt start <NNN>` to write them again.
 
 How to create `mpd_key` is in [README.md](README.md#a-key-for-mpd-vms-and-git-mpd_key).
 

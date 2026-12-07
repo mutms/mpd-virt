@@ -75,8 +75,8 @@ func TestWriteKeepsExistingBlocks(t *testing.T) {
 	}
 }
 
-// With ~/.ssh/mpd_key.pub, the vscode block uses that key alone, through
-// its own agent.
+// With ~/.ssh/mpd_key.pub, both blocks use that key alone, through its own
+// agent.
 func TestWriteUsesMPDKey(t *testing.T) {
 	path := useTempConfig(t)
 	home := os.Getenv("HOME")
@@ -90,6 +90,9 @@ func TestWriteUsesMPDKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := read(t, path)
+	if n := strings.Count(got, "    IdentityAgent "); n != 2 {
+		t.Errorf("%d blocks use the mpd agent, want both:\n%s", n, got)
+	}
 	for _, want := range []string{
 		"    IdentityFile \"" + filepath.Join(home, ".ssh", "mpd_key") + "\"\n",
 		"    IdentitiesOnly yes\n",
