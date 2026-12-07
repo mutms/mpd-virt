@@ -28,6 +28,8 @@ var allowed = map[string]bool{
 	// ssh-keygen renders the pinned host-key fingerprint at create, so the
 	// first-contact key is shown for comparison against the VM's console.
 	"ssh-keygen": true,
+	// ssh-agent holds ~/.ssh/mpd_key alone, for the vscode ssh-config block.
+	"ssh-agent": true,
 	// The Apple container CLI: VM lifecycle and `exec` into mpd-gw.
 	"container": true,
 	// Read-only System Keychain checks: is the mpd root CA trusted, and is a

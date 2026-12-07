@@ -59,7 +59,9 @@ whatever answers. So it is pinned: first contact records it into
 `~/.mpd-virt/known_hosts/mpd-<NNN>` under `mpd-<NNN>.local` and prints
 the fingerprint, and every later connection — mpd-virt's own verbs and
 `ssh mpd-<NNN>` through the static ssh-config block alike — refuses a
-changed key. The pin is keyed by name, not address, so a VM that comes
+changed key. `create` and `start` copy the pin to
+`known_hosts/vscode.vm.<NNN>.mpd.test`, the name the VS Code block uses:
+the same sshd, reached through gw. The pin is keyed by name, not address, so a VM that comes
 back on a new address keeps it.
 
 Those per-VM files are the only place host keys are recorded: the block's
@@ -67,6 +69,13 @@ Those per-VM files are the only place host keys are recorded: the block's
 never written. `create` deletes a pin left by an earlier VM at the same
 number and `remove` deletes the VM's own, so a new VM is a clean first
 contact rather than a host-key-changed warning.
+
+`~/.ssh/mpd_key`, if you have one, logs in to every VM. With
+`ssh -A vscode.vm.<NNN>.mpd.test` its agent is forwarded, so while that
+session runs anything on the VM can use the key: on your git hosts, and
+to log in to your other VMs. Register it only where VS Code needs it, and
+keep your other keys off it: that is what the separate agent is for. Make it RSA 4096 with a passphrase, not an elliptic-curve key: see
+[README.md](../README.md#a-key-for-mpd-vms-and-git-mpd_key).
 
 ## Supply chain
 

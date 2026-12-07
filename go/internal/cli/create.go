@@ -43,7 +43,7 @@ func createCmd() *cobra.Command {
 			if err := ca.LoadOrGenerateVM(id); err != nil {
 				return err
 			}
-			// The block is static: write it first, so `ssh mpd-<NNN>`
+			// The blocks are static: add them first, so `ssh mpd-<NNN>`
 			// works even when a later step fails.
 			if err := sshconfig.Write(); err != nil {
 				return fmt.Errorf("ssh config: %w", err)
@@ -108,6 +108,9 @@ func clearLeftoverState(id vmid.ID) error {
 then create again.`, id.Name(), paths.VMRecord(id), id.String())
 	}
 	if err := os.RemoveAll(paths.VMDir(id)); err != nil {
+		return err
+	}
+	if err := os.Remove(paths.VSCodeKnownHosts(id)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	if err := os.Remove(paths.KnownHosts(id)); err != nil && !os.IsNotExist(err) {

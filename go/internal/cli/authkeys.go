@@ -159,6 +159,9 @@ func syncAuthorizedKeys(ctx context.Context, t host.Target, e registry.Entry, id
 		}
 		valid = append(valid, strings.TrimSpace(k))
 	}
+	if k := mpdPubKey(); k != "" {
+		valid = append(valid, k)
+	}
 	changed, err := pushAuthorizedKeys(ctx, t, valid)
 	if err != nil {
 		fmt.Printf("  ⚠ authorized_keys push failed: %v\n    retry with: mpd-virt start %s\n", err, idPad)

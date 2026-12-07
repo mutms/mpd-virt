@@ -83,6 +83,24 @@ func KnownHostsDir() string { return filepath.Join(Root(), "known_hosts") }
 // so a VM created again at the same id is a fresh first contact.
 func KnownHosts(id vmid.ID) string { return filepath.Join(KnownHostsDir(), id.Name()) }
 
+// VSCodeKnownHosts is the same pin under vscode.vm.<NNN>.mpd.test, the name
+// the static vscode block finds as %n. Copied from KnownHosts on create
+// and start; remove deletes it.
+func VSCodeKnownHosts(id vmid.ID) string {
+	return filepath.Join(KnownHostsDir(), VSCodeHost(id))
+}
+
+// VSCodeHost is the VM's VS Code door: vscode.vm.<NNN>.mpd.test.
+func VSCodeHost(id vmid.ID) string { return "vscode.vm." + id.Zone() }
+
+// MPDKey is ~/.ssh/mpd_key, your optional key for mpd VMs (and, your choice,
+// git hosts). When its .pub exists, every VM authorizes it and the vscode
+// ssh-config block logs in and forwards with it alone.
+func MPDKey() string { return filepath.Join(home(), ".ssh", "mpd_key") }
+
+// MPDAgent is the socket of the agent that holds only MPDKey.
+func MPDAgent() string { return filepath.Join(Root(), "mpd-agent.sock") }
+
 // EnsureKnownHosts is KnownHosts with its directory created: ssh records a
 // first-contact key into the file but never creates parent directories.
 func EnsureKnownHosts(id vmid.ID) string {

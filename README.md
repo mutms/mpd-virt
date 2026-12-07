@@ -45,6 +45,12 @@ the portal is at `https://141.mpd.test/`.
 Verbs: `create start stop update remove list ca cert gw uninstall`.
 `mpd-virt --help` for the surface, [AGENTS.md](AGENTS.md) for the details.
 
+## A key for mpd VMs and git: `mpd_key`
+
+```
+ssh-keygen -t rsa -b 4096 -a 100 -C mpd_key -f ~/.ssh/mpd_key
+```
+
 ## Not on a Mac?
 
 Nothing in mpd needs one. A Linux machine with KVM (or a Linux VM with

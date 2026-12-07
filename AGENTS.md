@@ -92,7 +92,7 @@ NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 
 | Verb | Args | Role |
 |---|---|---|
-| `create <NNN>` | `--image= --memory= --cpus= --pubkey=` | Stops unless `mpd-gw` runs and the image exists. Writes the ssh-config block first (so `ssh mpd-<NNN>` works if a later step fails), then runs `mpd-<NNN>` from `mpd-vm` (default) on `mpdnet`, `--memory 12g --cpus 8` by default. Over `container exec`: the dev user (passwordless sudo, `--pubkey`, default `~/.ssh/id_ed25519.pub`), `/opt/mpd` and `/var/lib/mpd` handed to it, `/etc/mpd/gw.json` (gw's key — this makes the VM managed for mpd), the VM's WireGuard key, then `gw peer add` — before `mpd --vm-setup`, which needs the tunnel. Then over SSH: pins the host key, pushes the per-VM CA, assets, installers, env, OCI mirror, runs `mpd --vm-setup`, writes the registry, and checks DNS, CA trust and the `exttests` site through gw. |
+| `create <NNN>` | `--image= --memory= --cpus= --pubkey=` | Stops unless `mpd-gw` runs and the image exists. Adds missing ssh-config blocks first (so `ssh mpd-<NNN>` works if a later step fails), then runs `mpd-<NNN>` from `mpd-vm` (default) on `mpdnet`, `--memory 12g --cpus 8` by default. Over `container exec`: the dev user (passwordless sudo, `--pubkey`, default `~/.ssh/id_ed25519.pub`), `/opt/mpd` and `/var/lib/mpd` handed to it, `/etc/mpd/gw.json` (gw's key — this makes the VM managed for mpd), the VM's WireGuard key, then `gw peer add` — before `mpd --vm-setup`, which needs the tunnel. Then over SSH: pins the host key, pushes the per-VM CA, assets, installers, env, OCI mirror, runs `mpd --vm-setup`, writes the registry, and checks DNS, CA trust and the `exttests` site through gw. |
 | `start <NNN>` | — | Starts the VM (a no-op if running), records its address, refreshes env and authorized keys, re-runs `gw peer add` and restarts `wg-quick@wg0` — so after a gw restart, `start` reconnects a running VM at once — then checks as `create` does. |
 | `stop <NNN>` | — | `sudo systemctl poweroff` in the guest and waits until the container is stopped; `container stop --time 30` if the guest is unreachable. Stays registered with gw. |
 | `update <NNN>` | — | Refreshes assets, installers, env, OCI mirror, authorized keys; runs mpd's bootstrap step 20 from GitHub and `mpd --vm-upgrade`; reconnects to gw and checks. |
@@ -101,7 +101,7 @@ NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
 | `cert <name>…` | — | A certificate for a LAN server (names under `mpd.test`, outside VM zones) from the root CA: `~/.mpd-virt/certs/<name>.pem` and `<name>-key.pem`. A new key every run; installing it is yours. |
 | `gw <command…>` | — | Runs `gw <command…>` in `mpd-gw`, e.g. `mpd-virt gw server add git.mpd.test 10.1.10.101`, `gw server list`, `gw peer list`. |
-| `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does and the gateway (`mpd-gw`, `mpd-dummy`, `mpd-gw-state`, the networks; images stay), wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `assets/`, `installers/`), strips the ssh-config block, lists the follow-ups (Keychain, `/etc/resolver/mpd.test`, `container image prune`, binary). |
+| `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does and the gateway (`mpd-gw`, `mpd-dummy`, `mpd-gw-state`, the networks; images stay), wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `assets/`, `installers/`), leaves `~/.ssh/config` as is, lists the follow-ups (Keychain, `/etc/resolver/mpd.test`, `container image prune`, binary). |
 
 After `create`, the Mac trusts the root CA once:
 `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/.mpd-virt/conf/caroot/rootCA.pem`
@@ -109,13 +109,25 @@ After `create`, the Mac trusts the root CA once:
 
 ## ssh-config
 
-`create` (and `start`, as a repair) writes one static block into
-`~/.ssh/config`; nothing in it is per VM:
+`create` and `start` add two static blocks to `~/.ssh/config`, each only
+when its `Host` line is missing. After that the file is yours: mpd-virt
+never edits or removes them, `uninstall` included. Nothing in
+them is per VM:
 
 ```
 Host mpd-???
     HostName %h.local
     UserKnownHostsFile "~/.mpd-virt/known_hosts/%n"
+
+Host vscode.vm.???.mpd.test
+    UserKnownHostsFile "~/.mpd-virt/known_hosts/%n"
+    IdentityFile "~/.ssh/mpd_key"                  only with ~/.ssh/mpd_key.pub
+    IdentitiesOnly yes                             only with ~/.ssh/mpd_key.pub
+    IdentityAgent "~/.mpd-virt/mpd-agent.sock"     only with ~/.ssh/mpd_key.pub
+    AddKeysToAgent yes                             only with ~/.ssh/mpd_key.pub
+    ForwardAgent no
+    RemoteCommand /opt/mpd/assets/vm/bin/vscode-start
+    RequestTTY yes
 ```
 
 `ssh mpd-<NNN>` reaches the VM by its mDNS name, which avahi in the VM
@@ -123,14 +135,23 @@ answers wherever the runtime put it (the image's avahi drop-in turns on the
 MULTICAST flag Apple's runtime leaves off). The VM is where `mpd`, podman,
 PHP and the tools are; your IDE and agent work there.
 
-The host key is pinned: first contact records it in
-`~/.mpd-virt/known_hosts/mpd-<NNN>` under `mpd-<NNN>.local`, and a changed
-key is refused, by `ssh` and mpd-virt alike (mpd-virt connects by IP, with
-`HostKeyAlias mpd-<NNN>.local` so both use the same entry). Your own
-`~/.ssh/known_hosts` is never written. `create` deletes a pin left from an
-earlier VM at the same number, `remove` deletes the VM's pin, `uninstall`
-strips the block. Per-VM blocks from older versions are dropped on the
-next write.
+`ssh vscode.vm.<NNN>.mpd.test` starts VS Code for the browser on the VM
+(mpd's `vscode-start`) and runs until Ctrl-C. The name is mpd's, published
+only on managed VMs at the VM's gateway address, so the session goes
+through gw. Without `-A` nothing is forwarded; with `-A`, git in the
+browser editor can push.
+
+`~/.ssh/mpd_key` is optional: your key for mpd VMs, and for whichever git
+hosts you register it with. If `~/.ssh/mpd_key.pub` exists, `create`,
+`start` and `update` add it to every VM's managed `authorized_keys`
+block, and the vscode block logs in with it alone through an agent of its
+own (`~/.mpd-virt/mpd-agent.sock`, started by `create` and `start` when
+none answers). So `-A` forwards that key and none of your others. Without
+it, the block uses your default keys, and `-A` forwards your usual agent.
+The block is written once: if you create `mpd_key` later, delete the
+block and run `mpd-virt start <NNN>` to write it again.
+
+How to create `mpd_key` is in [README.md](README.md#a-key-for-mpd-vms-and-git-mpd_key).
 
 ## Registry
 
@@ -165,7 +186,9 @@ the VM with lives outside the block and is never touched.
 ├── installers/arm64/            OPTIONAL: large payloads (IDE backends)
 ├── vm.env                       OPTIONAL: your env for the VM's shells
 ├── certs/<name>.pem, -key.pem   LAN server certificates from `mpd-virt cert`
+├── mpd-agent.sock               the agent holding ~/.ssh/mpd_key alone
 ├── known_hosts/mpd-<NNN>        a VM's pinned host key, removed by `remove`
+├── known_hosts/vscode.vm.<NNN>.mpd.test  the same pin under the VS Code name
 └── <NNN>/                       removed by `remove`
     ├── vm.json                  registry record
     └── ca/vmCA.pem, vmCA-key.pem  this VM's CA, signed by the root; the key is pushed to the VM
@@ -173,7 +196,7 @@ the VM with lives outside the block and is never touched.
 
 The tree is owner-only; every invocation re-asserts 0700/0600. Two test-only
 overrides exist: `MPD_VIRT_TEST_ROOT` relocates `~/.mpd-virt`,
-`MPD_VIRT_TEST_SSH_CONFIG` redirects the managed block. The root CA is kept
+`MPD_VIRT_TEST_SSH_CONFIG` redirects the ssh-config blocks. The root CA is kept
 across `remove` and `uninstall` so you never re-trust a new one; delete
 `caroot/` by hand only when you want that. `~/.mpd` is never created on the
 Mac — that path is mpd's state directory inside a VM. The CA design is in

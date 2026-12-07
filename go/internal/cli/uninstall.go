@@ -9,14 +9,13 @@ import (
 	"github.com/mutms/mpd-virt/go/internal/gw"
 	"github.com/mutms/mpd-virt/go/internal/paths"
 	"github.com/mutms/mpd-virt/go/internal/registry"
-	"github.com/mutms/mpd-virt/go/internal/sshconfig"
 	"github.com/spf13/cobra"
 )
 
 // uninstallCmd removes mpd-virt from this Mac: it deletes every VM (as
-// `remove` does) and wipes mpd-virt's own state under ~/.mpd-virt and the
-// ssh-config block, and deletes the gateway (mpd-gw, mpd-dummy, their volume
-// and networks; the images stay). Kept: the root CA, so a later install needs no re-trust,
+// `remove` does) and wipes mpd-virt's own state under ~/.mpd-virt, and
+// deletes the gateway (mpd-gw, mpd-dummy, their volume and networks; the
+// images stay). Kept: the root CA, so a later install needs no re-trust,
 // and the developer's own files (vm.env, config.json, assets/, installers/),
 // which mpd-virt never wrote and cannot reproduce. The CA's Keychain entry
 // is reported, not removed.
@@ -28,10 +27,10 @@ func uninstallCmd() *cobra.Command {
 		Short: "Remove mpd-virt from this Mac: DELETE every VM and the gateway + wipe host state (keep the root CA and your own files)",
 		Long: "Deletes every VM (as `remove` does) and the gateway (mpd-gw,\n" +
 			"mpd-dummy, their volume and networks; images stay), then wipes\n" +
-			"mpd-virt's state under ~/.mpd-virt/ and the ~/.ssh/config block.\n\n" +
+			"mpd-virt's state under ~/.mpd-virt/.\n\n" +
 			"Kept: the root CA (~/.mpd-virt/conf/caroot), so a later install needs\n" +
 			"no re-trust, and your own vm.env, config.json, assets/ and installers/.\n" +
-			"Keychain trust is reported as a follow-up.\n" +
+			"Keychain trust is reported as a follow-up; ~/.ssh/config is left as is.\n" +
 			"Requires typing 'uninstall' to confirm.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -39,7 +38,7 @@ func uninstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("uninstall mpd-virt — DELETES %d VM and everything in them and the gateway, then wipes ~/.mpd-virt (keeping the root CA and your own files) and the ssh-config block.\n", len(entries))
+			fmt.Printf("uninstall mpd-virt — DELETES %d VM and everything in them and the gateway, then wipes ~/.mpd-virt (keeping the root CA and your own files).\n", len(entries))
 			if !confirmWord("uninstall") {
 				fmt.Println("aborted — nothing changed")
 				return nil
@@ -57,8 +56,7 @@ func uninstallCmd() *cobra.Command {
 			if failed > 0 {
 				return fmt.Errorf("%d VM could not be deleted — fix and run uninstall again", failed)
 			}
-			_ = sshconfig.Strip()
-			pass(fmt.Sprintf("deleted %d VM; ssh-config block removed", len(entries)))
+			pass(fmt.Sprintf("deleted %d VM", len(entries)))
 
 			// 2. The gateway, now that no VM is left on its networks.
 			fmt.Printf("\n▶ %s\n", gw.Name)

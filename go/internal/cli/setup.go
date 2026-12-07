@@ -53,6 +53,7 @@ func setupVM(ctx context.Context, id vmid.ID, ip string) error {
 	}
 	pass("SSH key auth")
 	printHostKeyFingerprint(ctx, id)
+	setupVSCode(ctx, id)
 
 	got, err := t.Line(ctx, "hostname")
 	if err != nil {
@@ -99,6 +100,7 @@ func setupVM(ctx context.Context, id vmid.ID, ip string) error {
 		return fmt.Errorf("registry: %w", err)
 	}
 	pass("registry " + paths.VMRecord(id))
+	syncAuthorizedKeys(ctx, t, registry.Entry{ID: id, IP: ip}, id.String())
 
 	// create registered the VM with gw before vm-setup brought wg0 up.
 	verifyReachable(ctx, id)

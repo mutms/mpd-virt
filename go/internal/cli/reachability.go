@@ -70,7 +70,7 @@ func startCmd() *cobra.Command {
 					return fmt.Errorf("registry: %w", err)
 				}
 			}
-			// The block is static; writing it again only repairs it.
+			// Adds a block only when its Host line is missing.
 			if err := sshconfig.Write(); err != nil {
 				return fmt.Errorf("ssh config: %w", err)
 			}
@@ -80,6 +80,7 @@ func startCmd() *cobra.Command {
 			if err := t.CheckReachable(ctx); err != nil {
 				return err
 			}
+			setupVSCode(ctx, id)
 			// Assets and installers survive reboots in /opt/mpd and are
 			// pushed by create and update; env and keys are cheap.
 			syncEnv(ctx, t, id.String())

@@ -85,6 +85,9 @@ func removeVM(ctx context.Context, out io.Writer, id vmid.ID) error {
 		}
 		pass("VM deleted")
 	}
+	if err := os.Remove(paths.VSCodeKnownHosts(id)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	if err := os.Remove(paths.KnownHosts(id)); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("pinned host key: %w", err)
 	}

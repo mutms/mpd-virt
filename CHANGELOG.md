@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Configure ssh before creation of first mpd instance.
+- ssh config is only ever added to.
+
+### Added
+
+- `ssh vscode.vm.<NNN>.mpd.test` for VS Code in the browser.
+- Optional `~/.ssh/mpd_key`.
 
 ## v0.2.0
 
