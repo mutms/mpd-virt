@@ -31,7 +31,10 @@ func updateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			t := vmTarget(id, e.IP)
+			t, err := vmTarget(cmd.Context(), id, e.IP)
+			if err != nil {
+				return err
+			}
 			// One classified check up front: a refused host key stops the
 			// update with the remedy, before anything is pushed or run.
 			if err := t.CheckReachable(cmd.Context()); err != nil {

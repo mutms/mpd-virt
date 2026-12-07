@@ -18,13 +18,24 @@ import (
 // create and update lean on — they push CA material to
 // whatever answers, so "whatever answers" must be provably the same VM
 // every time after the first.
-func vmTarget(id vmid.ID, ip string) host.Target {
+//
+// It logs in with ~/.ssh/mpd_key alone, like `ssh mpd-<NNN>`, after loading
+// it into the mpd agent: batch ssh cannot ask for a passphrase.
+func vmTarget(ctx context.Context, id vmid.ID, ip string) (host.Target, error) {
+	if _, err := mpdPubKey(); err != nil {
+		return host.Target{}, err
+	}
+	if err := loadMPDKey(ctx); err != nil {
+		return host.Target{}, fmt.Errorf("mpd_key: %w", err)
+	}
 	return host.Target{
 		User:           devUser(),
 		Host:           ip,
 		KnownHostsFile: paths.EnsureKnownHosts(id),
 		HostKeyAlias:   id.LocalName(),
-	}
+		IdentityFile:   paths.MPDKey(),
+		IdentityAgent:  paths.MPDAgent(),
+	}, nil
 }
 
 // printHostKeyFingerprint shows the pinned key for a VM's alias — the

@@ -159,7 +159,7 @@ func syncAuthorizedKeys(ctx context.Context, t host.Target, e registry.Entry, id
 		}
 		valid = append(valid, strings.TrimSpace(k))
 	}
-	if k := mpdPubKey(); k != "" {
+	if k, err := mpdPubKey(); err == nil {
 		valid = append(valid, k)
 	}
 	changed, err := pushAuthorizedKeys(ctx, t, valid)

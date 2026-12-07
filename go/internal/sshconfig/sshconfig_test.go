@@ -46,8 +46,8 @@ func TestWriteAddsBothBlocksOnce(t *testing.T) {
 			t.Errorf("config missing %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "IdentityFile") {
-		t.Errorf("no mpd_key, yet the block names one:\n%s", got)
+	if n := strings.Count(got, "    IdentityAgent "); n != 2 {
+		t.Errorf("%d blocks use the mpd agent, want both:\n%s", n, got)
 	}
 	if err := Write(); err != nil {
 		t.Fatal(err)
@@ -74,35 +74,5 @@ func TestWriteKeepsExistingBlocks(t *testing.T) {
 	}
 	if n := strings.Count(got, "Host mpd-???"); n != 1 {
 		t.Errorf("%d mpd-??? blocks, want 1:\n%s", n, got)
-	}
-}
-
-// With ~/.ssh/mpd_key.pub, both blocks use that key alone, through its own
-// agent.
-func TestWriteUsesMPDKey(t *testing.T) {
-	path := useTempConfig(t)
-	home := os.Getenv("HOME")
-	if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, ".ssh", "mpd_key.pub"), []byte("ssh-ed25519 AAAA x\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := Write(); err != nil {
-		t.Fatal(err)
-	}
-	got := read(t, path)
-	if n := strings.Count(got, "    IdentityAgent "); n != 2 {
-		t.Errorf("%d blocks use the mpd agent, want both:\n%s", n, got)
-	}
-	for _, want := range []string{
-		"    IdentityFile \"" + filepath.Join(home, ".ssh", "mpd_key") + "\"\n",
-		"    IdentitiesOnly yes\n",
-		"/mpd-agent.sock\"\n",
-		"    AddKeysToAgent yes\n",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("config missing %q:\n%s", want, got)
-		}
 	}
 }

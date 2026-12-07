@@ -27,6 +27,9 @@ type Target struct {
 	// (mpd-<NNN>.local) instead of the current address, so a VM that gets a
 	// new address after a restart keeps its key continuity.
 	HostKeyAlias string
+	// IdentityFile, when set, is the only key offered, through IdentityAgent.
+	IdentityFile  string
+	IdentityAgent string
 }
 
 func (t Target) addr() string { return t.User + "@" + t.Host }
@@ -46,10 +49,22 @@ func (t Target) sshArgs(remote string) []string {
 	if t.KnownHostsFile != "" {
 		args = append(args, "-o", "UserKnownHostsFile="+quoteIfSpaces(t.KnownHostsFile))
 	}
+	args = append(args, t.identityArgs()...)
 	if t.HostKeyAlias != "" {
 		args = append(args, "-o", "HostKeyAlias="+t.HostKeyAlias)
 	}
 	return append(args, t.addr(), remote)
+}
+
+func (t Target) identityArgs() []string {
+	if t.IdentityFile == "" {
+		return nil
+	}
+	return []string{
+		"-o", "IdentityFile=" + quoteIfSpaces(t.IdentityFile),
+		"-o", "IdentitiesOnly=yes",
+		"-o", "IdentityAgent=" + quoteIfSpaces(t.IdentityAgent),
+	}
 }
 
 // quoteIfSpaces wraps a path in double quotes when it contains whitespace —
@@ -250,6 +265,7 @@ func (t Target) scpArgs(localPath, dest string) []string {
 	if t.KnownHostsFile != "" {
 		args = append(args, "-o", "UserKnownHostsFile="+quoteIfSpaces(t.KnownHostsFile))
 	}
+	args = append(args, t.identityArgs()...)
 	if t.HostKeyAlias != "" {
 		args = append(args, "-o", "HostKeyAlias="+t.HostKeyAlias)
 	}

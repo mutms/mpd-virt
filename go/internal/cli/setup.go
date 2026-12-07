@@ -42,7 +42,10 @@ func devUser() string {
 // machine answering is the VM meant, pushes the CA and the developer's own
 // files, runs `mpd --vm-setup`, and records the VM.
 func setupVM(ctx context.Context, id vmid.ID, ip string) error {
-	t := vmTarget(id, ip)
+	t, err := vmTarget(ctx, id, ip)
+	if err != nil {
+		return err
+	}
 	fmt.Printf("set up %s at %s  (zone %s)\n\n", id.Name(), ip, id.Zone())
 
 	// Key auth and hostname confirm that this is the VM meant. First contact
@@ -53,7 +56,7 @@ func setupVM(ctx context.Context, id vmid.ID, ip string) error {
 	}
 	pass("SSH key auth")
 	printHostKeyFingerprint(ctx, id)
-	setupVSCode(ctx, id)
+	setupVSCode(id)
 
 	got, err := t.Line(ctx, "hostname")
 	if err != nil {

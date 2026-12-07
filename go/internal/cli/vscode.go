@@ -13,19 +13,37 @@ import (
 	"github.com/mutms/mpd-virt/go/internal/vmid"
 )
 
-// setupVSCode readies `ssh vscode.vm.<NNN>.mpd.test` for a VM: the host-key
-// pin under that name and, with ~/.ssh/mpd_key, its agent. Best-effort: a
-// failure warns and never fails a verb. Runs after first contact.
-func setupVSCode(ctx context.Context, id vmid.ID) {
+// setupVSCode pins the VM's host key under its VS Code name. Best-effort:
+// a failure warns and never fails a verb. Runs after first contact.
+func setupVSCode(id vmid.ID) {
 	if err := pinVSCodeHost(id); err != nil {
 		fmt.Printf("  ⚠ VS Code host key pin: %v\n", err)
 	}
-	if mpdPubKey() == "" {
-		return
-	}
+}
+
+// loadMPDKey starts the mpd agent if needed and adds ~/.ssh/mpd_key to it
+// when the agent holds no key. ssh-add asks for the passphrase on the
+// terminal.
+func loadMPDKey(ctx context.Context) error {
 	if err := ensureMPDAgent(ctx); err != nil {
-		fmt.Printf("  ⚠ mpd_key agent: %v\n", err)
+		return err
 	}
+	env := []string{"SSH_AUTH_SOCK=" + paths.MPDAgent()}
+	r, err := exec.Capture(ctx, exec.Cmd{Name: "ssh-add", Args: []string{"-l"}, Env: env})
+	if err != nil {
+		return err
+	}
+	if r.Code == 0 {
+		return nil
+	}
+	code, err := exec.Run(ctx, exec.Cmd{Name: "ssh-add", Args: []string{paths.MPDKey()}, Env: env})
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return fmt.Errorf("ssh-add %s failed", paths.MPDKey())
+	}
+	return nil
 }
 
 // ensureMPDAgent starts an agent on MPDAgent unless one answers. It lives
@@ -74,11 +92,21 @@ func pinVSCodeHost(id vmid.ID) error {
 	return os.WriteFile(paths.VSCodeKnownHosts(id), []byte(want), 0o600)
 }
 
-// mpdPubKey is ~/.ssh/mpd_key.pub, or "" when you have none.
-func mpdPubKey() string {
+// mpdPubKey reads ~/.ssh/mpd_key.pub, the key mpd-virt and you reach
+// every VM with. Missing, it says how to create one.
+func mpdPubKey() (string, error) {
 	b, err := os.ReadFile(paths.MPDKey() + ".pub")
-	if err != nil {
-		return ""
+	if os.IsNotExist(err) {
+		return "", fmt.Errorf(`no %s.pub — create it:
+
+    ssh-keygen -t rsa -b 4096 -a 100 -C mpd_key -f %s`, paths.MPDKey(), paths.MPDKey())
 	}
-	return strings.TrimSpace(string(b))
+	if err != nil {
+		return "", err
+	}
+	key := strings.TrimSpace(string(b))
+	if key == "" {
+		return "", fmt.Errorf("%s.pub is empty", paths.MPDKey())
+	}
+	return key, nil
 }

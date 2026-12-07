@@ -11,8 +11,12 @@ Siblings: [mpd](https://github.com/mutms/mpd) (runs inside the VM),
 ## Quickstart
 
 You need [Go](https://go.dev/doc/install), Apple
-[container](https://github.com/apple/container/releases) and an SSH key
-(`~/.ssh/id_ed25519`).
+[container](https://github.com/apple/container/releases) and the SSH key
+`~/.ssh/mpd_key`:
+
+```
+ssh-keygen -t rsa -b 4096 -a 100 -C mpd_key -f ~/.ssh/mpd_key
+```
 
 ```bash
 mkdir -p ~/Developer
@@ -44,12 +48,6 @@ the portal is at `https://141.mpd.test/`.
 
 Verbs: `create start stop update remove list ca cert gw uninstall`.
 `mpd-virt --help` for the surface, [AGENTS.md](AGENTS.md) for the details.
-
-## A key for mpd VMs and git: `mpd_key`
-
-```
-ssh-keygen -t rsa -b 4096 -a 100 -C mpd_key -f ~/.ssh/mpd_key
-```
 
 ## Not on a Mac?
 

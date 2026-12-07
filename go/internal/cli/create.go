@@ -3,8 +3,6 @@ package cli
 import (
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/mutms/mpd-virt/go/internal/ca"
 	"github.com/mutms/mpd-virt/go/internal/paths"
@@ -17,7 +15,7 @@ import (
 // createCmd runs a fresh VM from the mpd-vm image on mpdnet, registers it with
 // the gateway, and sets it up over SSH.
 func createCmd() *cobra.Command {
-	var image, memory, pubkeyPath string
+	var image, memory string
 	var cpus int
 	cmd := &cobra.Command{
 		Use:   "create <NNN>",
@@ -34,7 +32,7 @@ func createCmd() *cobra.Command {
 			if err := clearLeftoverState(id); err != nil {
 				return err
 			}
-			pubkey, err := readPubKey(pubkeyPath)
+			pubkey, err := mpdPubKey()
 			if err != nil {
 				return err
 			}
@@ -61,39 +59,7 @@ func createCmd() *cobra.Command {
 	cmd.Flags().StringVar(&image, "image", vm.DefaultImage, "image to run")
 	cmd.Flags().StringVar(&memory, "memory", "12g", "memory")
 	cmd.Flags().IntVar(&cpus, "cpus", 8, "virtual CPUs")
-	cmd.Flags().StringVar(&pubkeyPath, "pubkey", "", "public key to authorize (default ~/.ssh/id_ed25519.pub, then id_rsa.pub)")
 	return cmd
-}
-
-// readPubKey loads the public key to seed into the new VM. An explicit --pubkey
-// path wins; otherwise it tries the usual ~/.ssh defaults — the key ssh will
-// present to the VM when setup connects.
-func readPubKey(path string) (string, error) {
-	if path == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		for _, name := range []string{"id_ed25519.pub", "id_rsa.pub", "id_ecdsa.pub"} {
-			p := filepath.Join(home, ".ssh", name)
-			if _, err := os.Stat(p); err == nil {
-				path = p
-				break
-			}
-		}
-		if path == "" {
-			return "", fmt.Errorf("no default SSH public key in ~/.ssh — pass one with --pubkey")
-		}
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return "", fmt.Errorf("reading public key %s: %w", path, err)
-	}
-	key := strings.TrimSpace(string(b))
-	if key == "" {
-		return "", fmt.Errorf("public key %s is empty", path)
-	}
-	return key, nil
 }
 
 // clearLeftoverState handles host-side state already there for the number.

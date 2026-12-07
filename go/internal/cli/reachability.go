@@ -74,13 +74,16 @@ func startCmd() *cobra.Command {
 			if err := sshconfig.Write(); err != nil {
 				return fmt.Errorf("ssh config: %w", err)
 			}
-			t := vmTarget(id, ip)
+			t, err := vmTarget(ctx, id, ip)
+			if err != nil {
+				return err
+			}
 			// One classified check first: a refused host key stops the verb
 			// with the remedy in view.
 			if err := t.CheckReachable(ctx); err != nil {
 				return err
 			}
-			setupVSCode(ctx, id)
+			setupVSCode(id)
 			// Assets and installers survive reboots in /opt/mpd and are
 			// pushed by create and update; env and keys are cheap.
 			syncEnv(ctx, t, id.String())
@@ -114,8 +117,12 @@ func stopCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			t := vmTarget(id, e.IP)
-			vm.Stop(cmd.Context(), cmd.OutOrStdout(), id, &t)
+			// Without the key, Stop falls back to stopping the container.
+			var tp *host.Target
+			if t, err := vmTarget(cmd.Context(), id, e.IP); err == nil {
+				tp = &t
+			}
+			vm.Stop(cmd.Context(), cmd.OutOrStdout(), id, tp)
 			return nil
 		},
 	}

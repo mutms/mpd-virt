@@ -92,7 +92,7 @@ NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 
 | Verb | Args | Role |
 |---|---|---|
-| `create <NNN>` | `--image= --memory= --cpus= --pubkey=` | Stops unless `mpd-gw` runs and the image exists. Adds missing ssh-config blocks first (so `ssh mpd-<NNN>` works if a later step fails), then runs `mpd-<NNN>` from `mpd-vm` (default) on `mpdnet`, `--memory 12g --cpus 8` by default. Over `container exec`: the dev user (passwordless sudo, `--pubkey`, default `~/.ssh/id_ed25519.pub`), `/opt/mpd` and `/var/lib/mpd` handed to it, `/etc/mpd/gw.json` (gw's key — this makes the VM managed for mpd), the VM's WireGuard key, then `gw peer add` — before `mpd --vm-setup`, which needs the tunnel. Then over SSH: pins the host key, pushes the per-VM CA, assets, installers, env, OCI mirror, runs `mpd --vm-setup`, writes the registry, and checks DNS, CA trust and the `exttests` site through gw. |
+| `create <NNN>` | `--image= --memory= --cpus=` | Stops unless `mpd-gw` runs and the image exists. Adds missing ssh-config blocks first (so `ssh mpd-<NNN>` works if a later step fails), then runs `mpd-<NNN>` from `mpd-vm` (default) on `mpdnet`, `--memory 12g --cpus 8` by default. Over `container exec`: the dev user (passwordless sudo, `~/.ssh/mpd_key.pub`), `/opt/mpd` and `/var/lib/mpd` handed to it, `/etc/mpd/gw.json` (gw's key — this makes the VM managed for mpd), the VM's WireGuard key, then `gw peer add` — before `mpd --vm-setup`, which needs the tunnel. Then over SSH: pins the host key, pushes the per-VM CA, assets, installers, env, OCI mirror, runs `mpd --vm-setup`, writes the registry, and checks DNS, CA trust and the `exttests` site through gw. |
 | `start <NNN>` | — | Starts the VM (a no-op if running), records its address, refreshes env and authorized keys, re-runs `gw peer add` and restarts `wg-quick@wg0` — so after a gw restart, `start` reconnects a running VM at once — then checks as `create` does. |
 | `stop <NNN>` | — | `sudo systemctl poweroff` in the guest and waits until the container is stopped; `container stop --time 30` if the guest is unreachable. Stays registered with gw. |
 | `update <NNN>` | — | Refreshes assets, installers, env, OCI mirror, authorized keys; runs mpd's bootstrap step 20 from GitHub and `mpd --vm-upgrade`; reconnects to gw and checks. |
@@ -118,10 +118,10 @@ them is per VM:
 Host mpd-???
     HostName %h.local
     UserKnownHostsFile "~/.mpd-virt/known_hosts/%n"
-    IdentityFile "~/.ssh/mpd_key"                  only with ~/.ssh/mpd_key.pub
-    IdentitiesOnly yes                             only with ~/.ssh/mpd_key.pub
-    IdentityAgent "~/.mpd-virt/mpd-agent.sock"     only with ~/.ssh/mpd_key.pub
-    AddKeysToAgent yes                             only with ~/.ssh/mpd_key.pub
+    IdentityFile "~/.ssh/mpd_key"
+    IdentitiesOnly yes
+    IdentityAgent "~/.mpd-virt/mpd-agent.sock"
+    AddKeysToAgent yes
 
 Host vscode.vm.???
     HostName %h.mpd.test
@@ -143,17 +143,13 @@ only on managed VMs at the VM's gateway address, so the session goes
 through gw. Without `-A` nothing is forwarded; with `-A`, git in the
 browser editor can push.
 
-`~/.ssh/mpd_key` is optional: your key for mpd VMs, and for whichever git
-hosts you register it with. If `~/.ssh/mpd_key.pub` exists, `create`,
-`start` and `update` add it to every VM's managed `authorized_keys`
-block, and both blocks log in with it alone through an agent of its own
-(`~/.mpd-virt/mpd-agent.sock`, started by `create` and `start` when none
-answers). So a forwarded agent (`-A`, an IDE relay) carries that key and
-none of your others. Without it, the blocks use your default keys and
-agent. The blocks are written once: if you create `mpd_key` later, delete
-them and run `mpd-virt start <NNN>` to write them again.
-
-How to create `mpd_key` is in [README.md](README.md#a-key-for-mpd-vms-and-git-mpd_key).
+`~/.ssh/mpd_key` is required: your key for mpd VMs, and for whichever git
+hosts you register it with (how to create it is in the README). `create`
+authorizes it, and every verb that reaches a VM uses it alone, through an
+agent of its own (`~/.mpd-virt/mpd-agent.sock`). The verb starts that
+agent when none answers and adds the key, asking for its passphrase once.
+Both blocks use the same key and agent, so a forwarded agent (`-A`, an
+IDE relay) carries that key and none of your others.
 
 ## Registry
 

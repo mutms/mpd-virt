@@ -76,8 +76,9 @@ func removeVM(ctx context.Context, out io.Writer, id vmid.ID) error {
 	if st != vm.Absent {
 		var t *host.Target
 		if e, err := registry.Load(id); err == nil {
-			tt := vmTarget(id, e.IP)
-			t = &tt
+			if tt, err := vmTarget(ctx, id, e.IP); err == nil {
+				t = &tt
+			}
 		}
 		vm.Stop(ctx, out, id, t)
 		if err := vm.Delete(ctx, out, id); err != nil {

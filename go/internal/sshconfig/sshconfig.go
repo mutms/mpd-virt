@@ -8,8 +8,7 @@
 //	    HostName %h.mpd.test
 //	    ... vscode-start
 //
-// With ~/.ssh/mpd_key.pub, both also log in with that key alone, through
-// its own agent. A block is appended only when its Host line is missing;
+// Both log in with ~/.ssh/mpd_key alone, through its own agent. A block is appended only when its Host line is missing;
 // after that the file is yours and mpd-virt never edits it. Nothing in either
 // block is per VM: %n picks the VM's own pin file. See AGENTS.md, "ssh-config".
 //
@@ -62,13 +61,9 @@ func blocks() []string {
 	}
 }
 
-// keyLines uses ~/.ssh/mpd_key alone, through its own agent, when you have
-// one: a forwarded agent then carries that key and nothing else. Without
-// it, your default keys and agent apply.
+// keyLines use ~/.ssh/mpd_key alone, through its own agent: a forwarded
+// agent then carries that key and nothing else.
 func keyLines() []string {
-	if _, err := os.Stat(paths.MPDKey() + ".pub"); err != nil {
-		return nil
-	}
 	return []string{
 		"    IdentityFile " + quote(paths.MPDKey()),
 		"    IdentitiesOnly yes",

@@ -28,8 +28,9 @@ var allowed = map[string]bool{
 	// ssh-keygen renders the pinned host-key fingerprint at create, so the
 	// first-contact key is shown for comparison against the VM's console.
 	"ssh-keygen": true,
-	// ssh-agent holds ~/.ssh/mpd_key alone, for the vscode ssh-config block.
+	// ssh-agent holds ~/.ssh/mpd_key alone; ssh-add loads it there.
 	"ssh-agent": true,
+	"ssh-add":   true,
 	// The Apple container CLI: VM lifecycle and `exec` into mpd-gw.
 	"container": true,
 	// Read-only System Keychain checks: is the mpd root CA trusted, and is a
@@ -44,6 +45,8 @@ type Cmd struct {
 	// Name is a bare command name; it must be on the allow-list.
 	Name string
 	Args []string
+	// Env is added to this process's environment.
+	Env []string
 }
 
 // Result is the outcome of a captured command.
@@ -70,6 +73,9 @@ func Run(ctx context.Context, cmd Cmd) (int, error) {
 		return -1, fmt.Errorf("command %q is not allow-listed in internal/exec", cmd.Name)
 	}
 	c := osexec.CommandContext(ctx, cmd.Name, cmd.Args...)
+	if len(cmd.Env) > 0 {
+		c.Env = append(os.Environ(), cmd.Env...)
+	}
 	if cmd.Name == "ssh" {
 		c.Stdout, c.Stderr = newFilterWriter(os.Stdout), newFilterWriter(os.Stderr)
 	} else {
@@ -99,6 +105,9 @@ func Capture(ctx context.Context, cmd Cmd) (Result, error) {
 		return Result{Code: -1}, fmt.Errorf("command %q is not allow-listed in internal/exec", cmd.Name)
 	}
 	c := osexec.CommandContext(ctx, cmd.Name, cmd.Args...)
+	if len(cmd.Env) > 0 {
+		c.Env = append(os.Environ(), cmd.Env...)
+	}
 	var stdout, stderr bytes.Buffer
 	c.Stdout, c.Stderr = &stdout, &stderr
 
