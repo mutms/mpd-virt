@@ -123,8 +123,9 @@ Host mpd-???
     IdentityAgent "~/.mpd-virt/mpd-agent.sock"     only with ~/.ssh/mpd_key.pub
     AddKeysToAgent yes                             only with ~/.ssh/mpd_key.pub
 
-Host vscode.vm.???.mpd.test
-    UserKnownHostsFile "~/.mpd-virt/known_hosts/%n"
+Host vscode.vm.???
+    HostName %h.mpd.test
+    UserKnownHostsFile "~/.mpd-virt/known_hosts/%h"
     (the same four mpd_key lines)
     ForwardAgent no
     RemoteCommand /opt/mpd/assets/vm/bin/vscode-start
@@ -136,7 +137,7 @@ answers wherever the runtime put it (the image's avahi drop-in turns on the
 MULTICAST flag Apple's runtime leaves off). The VM is where `mpd`, podman,
 PHP and the tools are; your IDE and agent work there.
 
-`ssh vscode.vm.<NNN>.mpd.test` starts VS Code for the browser on the VM
+`ssh vscode.vm.<NNN>` starts VS Code for the browser on the VM
 (mpd's `vscode-start`) and runs until Ctrl-C. The name is mpd's, published
 only on managed VMs at the VM's gateway address, so the session goes
 through gw. Without `-A` nothing is forwarded; with `-A`, git in the

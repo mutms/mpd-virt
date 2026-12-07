@@ -36,7 +36,9 @@ func TestWriteAddsBothBlocksOnce(t *testing.T) {
 		"Host mpd-???\n",
 		"    HostName %h.local\n",
 		"/known_hosts/%n\"\n",
-		"Host vscode.vm.???.mpd.test\n",
+		"Host vscode.vm.???\n",
+		"    HostName %h.mpd.test\n",
+		"/known_hosts/%h\"\n",
 		"    ForwardAgent no\n",
 		"    RemoteCommand /opt/mpd/assets/vm/bin/vscode-start\n",
 	} {
@@ -67,7 +69,7 @@ func TestWriteKeepsExistingBlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := read(t, path)
-	if !strings.HasPrefix(got, strings.TrimRight(old, "\n")+"\n\nHost vscode.vm.???.mpd.test\n") {
+	if !strings.HasPrefix(got, strings.TrimRight(old, "\n")+"\n\nHost vscode.vm.???\n") {
 		t.Errorf("existing content changed or block misplaced:\n%s", got)
 	}
 	if n := strings.Count(got, "Host mpd-???"); n != 1 {

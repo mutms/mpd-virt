@@ -71,7 +71,7 @@ number and `remove` deletes the VM's own, so a new VM is a clean first
 contact rather than a host-key-changed warning.
 
 `~/.ssh/mpd_key`, if you have one, logs in to every VM. With
-`ssh -A vscode.vm.<NNN>.mpd.test` its agent is forwarded, so while that
+`ssh -A vscode.vm.<NNN>` its agent is forwarded, so while that
 session runs anything on the VM can use the key: on your git hosts, and
 to log in to your other VMs. Register it only where VS Code needs it, and
 keep your other keys off it: that is what the separate agent is for. Make it RSA 4096 with a passphrase, not an elliptic-curve key: see

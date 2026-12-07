@@ -4,7 +4,8 @@
 //	    HostName %h.local
 //	    UserKnownHostsFile "~/.mpd-virt/known_hosts/%n"
 //
-//	Host vscode.vm.???.mpd.test
+//	Host vscode.vm.???
+//	    HostName %h.mpd.test
 //	    ... vscode-start
 //
 // With ~/.ssh/mpd_key.pub, both also log in with that key alone, through
@@ -34,7 +35,7 @@ func Path() string {
 }
 
 // Hosts are the Host lines of the blocks, in the order they are written.
-var Hosts = []string{"Host mpd-???", "Host vscode.vm.???.mpd.test"}
+var Hosts = []string{"Host mpd-???", "Host vscode.vm.???"}
 
 // quote wraps a path: ssh splits values on whitespace, and a home
 // directory may contain a space.
@@ -48,9 +49,11 @@ func blocks() []string {
 			"    HostName %h.local",
 			"    UserKnownHostsFile " + knownHosts,
 		}, keyLines()...), "\n"),
+		// %h, the full name: the pin file is named after it.
 		strings.Join(append(append([]string{
 			Hosts[1],
-			"    UserKnownHostsFile " + knownHosts,
+			"    HostName %h.mpd.test",
+			"    UserKnownHostsFile " + quote(filepath.Join(paths.KnownHostsDir(), "%h")),
 		}, keyLines()...),
 			"    ForwardAgent no",
 			"    RemoteCommand /opt/mpd/assets/vm/bin/vscode-start",

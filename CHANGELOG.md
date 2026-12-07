@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `ssh vscode.vm.<NNN>.mpd.test` for VS Code in the browser.
+- `ssh vscode.vm.<NNN>` for VS Code in the browser.
 - Optional `~/.ssh/mpd_key`.
 
 ## v0.2.0
