@@ -91,6 +91,7 @@ func startCmd() *cobra.Command {
 			if err := connectGW(ctx, t, id); err != nil {
 				return err
 			}
+			verifyDNSName(ctx, id, ip)
 			verifyReachable(ctx, id)
 			checkCATrust(ctx, id)
 			verifyTestSite(ctx, id)
@@ -161,4 +162,24 @@ func verifyReachable(ctx context.Context, id vmid.ID) {
 	}
 	fmt.Printf("  ⚠ tunnel check: could not resolve %s → %s through the tunnel yet.\n"+
 		"    Give it a moment and retry, or check the Mac route to 10.163.0.0/16, mpd-gw and wg0 on the VM.\n", id.Zone(), gateway)
+}
+
+// verifyDNSName checks that the Mac resolves mpd-<NNN>.mpdvm.test to the
+// VM's address, the name `ssh mpd-<NNN>` uses. A warning, not a failure.
+func verifyDNSName(ctx context.Context, id vmid.ID, ip string) {
+	c, cancel := context.WithTimeout(ctx, 3*time.Second)
+	addrs, err := net.DefaultResolver.LookupHost(c, id.DNSName())
+	cancel()
+	if err == nil {
+		for _, a := range addrs {
+			if a == ip {
+				pass("ssh name: " + id.DNSName() + " → " + ip)
+				return
+			}
+		}
+	}
+	fmt.Printf("  ⚠ ssh name: %s does not resolve to %s, so `ssh %s` fails.\n"+
+		"    Set up the %s container DNS domain as gateway/bin/start.sh prints.\n"+
+		"    A VM created before that has no name: remove and create it again.\n",
+		id.DNSName(), ip, id.Name(), vmid.DNSDomain)
 }

@@ -45,9 +45,12 @@ func (id ID) String() string { return strconv.Itoa(int(id)) }
 // Name is the VM's hostname, mpd-<NNN>.
 func (id ID) Name() string { return "mpd-" + id.String() }
 
-// LocalName is the VM's mDNS name, mpd-<NNN>.local, which avahi in the VM
-// answers and its host key is pinned under.
-func (id ID) LocalName() string { return id.Name() + ".local" }
+// DNSDomain is the Apple container DNS domain VMs are created in.
+const DNSDomain = "mpdvm.test"
+
+// DNSName is the VM's name in Apple's container DNS, mpd-<NNN>.mpdvm.test.
+// The Mac reaches the VM's ssh by it, and its host key is pinned under it.
+func (id ID) DNSName() string { return id.Name() + "." + DNSDomain }
 
 // Zone is the VM's DNS zone, <NNN>.mpd.test.
 func (id ID) Zone() string { return id.String() + ".mpd.test" }

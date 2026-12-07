@@ -24,7 +24,7 @@ type Target struct {
 	// user's own ~/.ssh/known_hosts.
 	KnownHostsFile string
 	// HostKeyAlias stores and looks up the host key under a stable name
-	// (mpd-<NNN>.local) instead of the current address, so a VM that gets a
+	// (mpd-<NNN>.mpdvm.test) instead of the current address, so a VM that gets a
 	// new address after a restart keeps its key continuity.
 	HostKeyAlias string
 	// IdentityFile, when set, is the only key offered, through IdentityAgent.

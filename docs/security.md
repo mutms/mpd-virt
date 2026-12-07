@@ -35,8 +35,8 @@ VMs sit on `mpdnet`, an internal network: no route out but through
 - gw itself accepts WireGuard on `mpdnet`, DNS from tunnels, and DNS + HTTP
   from the Mac only.
 
-Inside each VM, mpd's firewall restricts the VM's link to ssh from the Mac,
-WireGuard to gw and mDNS. That rule lives in the VM, so a VM with root can
+Inside each VM, mpd's firewall restricts the VM's link to ssh from the Mac
+and WireGuard to gw. That rule lives in the VM, so a VM with root can
 lift it; what then remains between it and the Mac's own `mpdnet` address
 (`.1`) is the macOS Application Firewall — keep it on, and keep Mac
 listeners on `127.0.0.1`. A pf anchor would close this, but any custom pf
@@ -58,7 +58,7 @@ The host key proves the machine at an address is the VM that was created —
 key auth cannot stand in for it (a rogue endpoint can accept an
 authentication it never verified), and `create` pushes CA material to
 whatever answers. So it is pinned: first contact records it into
-`~/.mpd-virt/known_hosts/mpd-<NNN>` under `mpd-<NNN>.local` and prints
+`~/.mpd-virt/known_hosts/mpd-<NNN>` under `mpd-<NNN>.mpdvm.test` and prints
 the fingerprint, and every later connection — mpd-virt's own verbs and
 `ssh mpd-<NNN>` through the static ssh-config block alike — refuses a
 changed key. `create` and `start` copy the pin to

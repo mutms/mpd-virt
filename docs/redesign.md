@@ -508,6 +508,23 @@ mpd-virt gw server add devoci.mpd.test 10.1.10.103
 open https://exttests.101.mpd.test/
 ```
 
+## 16. Container DNS names for the VMs
+
+Replaces section 4: VMs no longer run avahi.
+
+```sh
+# ~/.config/container/config.toml:
+#   [dns]
+#   domain = "mpdvm.test"
+sudo container system dns create mpdvm.test
+container system stop && container system start
+container run -d --rm --name mpd-dnstest --network mpdnet docker.io/library/alpine:latest sleep 3600
+container inspect mpd-dnstest | grep -A3 '"dns"'
+dig @127.0.0.1 -p 2053 mpd-dnstest.mpdvm.test +short
+ping -c1 mpd-dnstest.mpdvm.test
+container stop mpd-dnstest
+```
+
 ## Cleanup
 
 ```sh
@@ -537,6 +554,7 @@ sudo route -n delete -net 10.163.0.0/16
 | Throughput | gw direct 8.05 / 11.1 MB/s, c1 via WireGuard + NAT + gw DNS 7.78 / 11.5 MB/s (two runs). Tunnel overhead within noise; no ICMP frag-needed seen |
 | exec -i | 50 MiB random stdin through container exec -i: hashes match, binary-clean (ssh ProxyCommand viable) |
 | mDNS names | Works with no DNS setup: avahi in c1 → Mac resolves c1.local (v4 + global v6) and pings it. Requires `ip link set eth0 multicast on` (runtime leaves MULTICAST off). IPv6 mDNS sends fail (ff02::fb unreachable, default route in wg0); IPv4 is enough |
+| Container DNS names | Works on mpdnet: the Mac resolves `<name>.mpdvm.test` to the container's mpdnet address. Needs both `[dns] domain` in `~/.config/container/config.toml` (then `container system stop/start`, which stops every container) and `sudo container system dns create`, which only writes `/etc/resolver/containerization.<domain>`. `--dns-domain` alone registers nothing. The domain is stored in the container at creation (`inspect` → `dns.domain`): a container created earlier has no name until recreated |
 | Project subnet | |
 | Isolation | |
 | Read-only share | `--mount type=bind,...,readonly` is enforced by the Mac: as root with ALL caps, plain write → EROFS, after `remount,rw` → Permission denied, fresh virtiofs mount → Operation not permitted; host file unchanged. Mac-side edits reach the guest but not coherently: in-place overwrite read as truncated "change", correct after 5 s; write-temp + mv read immediately gives ENOENT (stale dentry), correct on the next command. Use the share for slow-changing inputs read at start; push live state via `container exec -i gw gw-apply < state.json` |

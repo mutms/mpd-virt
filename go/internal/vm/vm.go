@@ -109,8 +109,9 @@ func Create(ctx context.Context, out io.Writer, id vmid.ID, opts CreateOpts) (st
 	// --read-only-path NONE: a container gets /proc/sys read-only by default,
 	// and this is a VM — podman, WireGuard and sysctl.d all write there.
 	fmt.Fprintf(out, "  ▶ container run --name %s (%s on %s, %s, %d cpus)\n", name, opts.Image, gw.Network, opts.Memory, opts.CPUs)
+	// --dns-domain registers mpd-<NNN>.mpdvm.test; Apple fixes it at creation.
 	if r, err := containerCmd(ctx, "run", "-d", "--name", name, "--cap-add", "ALL", "--read-only-path", "NONE",
-		"--network", gw.Network, "--memory", opts.Memory, "--cpus", strconv.Itoa(opts.CPUs), opts.Image); err != nil {
+		"--dns-domain", vmid.DNSDomain, "--network", gw.Network, "--memory", opts.Memory, "--cpus", strconv.Itoa(opts.CPUs), opts.Image); err != nil {
 		return "", err
 	} else if r.Failed() {
 		return "", fmt.Errorf("`container run` for %s failed: %s", name, shortErr(r))

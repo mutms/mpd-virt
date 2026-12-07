@@ -12,7 +12,7 @@ import (
 func TestPinVSCodeHost(t *testing.T) {
 	t.Setenv("MPD_VIRT_TEST_ROOT", t.TempDir())
 	id := vmid.ID(200)
-	pin := "mpd-200.local ssh-ed25519 AAAAkey1\n|1|salt|hash ecdsa-sha2-nistp256 AAAAkey2\n"
+	pin := "mpd-200.mpdvm.test ssh-ed25519 AAAAkey1\n|1|salt|hash ecdsa-sha2-nistp256 AAAAkey2\n"
 	if err := os.WriteFile(paths.EnsureKnownHosts(id), []byte(pin), 0o600); err != nil {
 		t.Fatal(err)
 	}

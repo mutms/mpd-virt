@@ -56,12 +56,25 @@ fi
 if [ "$(uname)" = Darwin ]; then
     cat <<'EOF'
 
-Route the VMs' container subnets via gw (once per boot):
+Route the VMs' container subnets via gw (after every boot and container system restart):
   sudo route -n add -net 10.163.0.0/16 10.160.254.1
 mpd.test DNS via gw (once):
   sudo mkdir -p /etc/resolver
   echo nameserver 10.160.254.1 | sudo tee /etc/resolver/mpd.test
 EOF
+    # The container DNS domain gives VMs their ssh names; see README.
+    if ! grep -qs '^domain *= *"mpdvm.test"' ~/.config/container/config.toml ||
+        ! container system dns list 2>/dev/null | grep -qx mpdvm.test; then
+        cat <<'EOF'
+VM names mpd-<NNN>.mpdvm.test for ssh are not set up (once, before the
+first create; the restart stops every container, run this script again
+afterwards):
+  mkdir -p ~/.config/container
+  printf '[dns]\ndomain = "mpdvm.test"\n' >> ~/.config/container/config.toml
+  sudo container system dns create mpdvm.test
+  container system stop && container system start
+EOF
+    fi
 else
     # Linux is the dev emulation: route + DNS via sudo, idempotent.
     sleep 1

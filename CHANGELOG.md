@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- VMs are reached as `mpd-<NNN>.mpdvm.test` through Apple's container DNS,
+  not mDNS; set it up as the README shows, change `HostName`
+  in the `Host mpd-???` block of `~/.ssh/config` to `%h.mpdvm.test`, then
+  rebuild the image and recreate your VMs.
 - Configure ssh before creation of first mpd instance.
 - ssh config is only ever added to.
 - New VMs have an RSA 4096 host key only.

@@ -15,6 +15,9 @@
 #     /var/lib/containers on a real filesystem (an anonymous volume,
 #     removed by delete) so podman runs inside, and its own /etc/hosts
 #     (podman's bind mount cannot be replaced by rename)
+#   run/create --dns-domain D: podman has no host-facing container DNS, so
+#     the name <name>.D goes into a managed block of this host's /etc/hosts,
+#     kept current on run, start, stop and delete
 #   network create: --subnet x.y.0.0/16 keeps x.y.254.0/24 out of the
 #     allocator; --internal gets a default route via x.y.0.1 (the host), as
 #     on vmnet
@@ -22,6 +25,35 @@
 set -euo pipefail
 
 pm() { exec sudo podman "$@"; }
+
+dns_label=mpd-virt.dns-domain
+hosts_begin="# BEGIN mpd-virt container names"
+hosts_end="# END mpd-virt container names"
+
+# sync_hosts rewrites the /etc/hosts block: <ip> <name>.<domain> for every
+# running container created with --dns-domain.
+sync_hosts() {
+    local n d ip names="" kept
+    while read -r n d; do
+        [ -n "$n" ] || continue
+        ip=$(sudo podman inspect "$n" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' | awk '{print $1}')
+        [ -n "$ip" ] && names+="$ip $n.$d"$'\n'
+    done < <(sudo podman ps --filter "label=$dns_label" --format "{{.Names}} {{index .Labels \"$dns_label\"}}")
+    kept=$(sed "/^$hosts_begin\$/,/^$hosts_end\$/d" /etc/hosts)
+    if [ -n "$names" ]; then
+        printf '%s\n%s\n%s%s\n' "$kept" "$hosts_begin" "$names" "$hosts_end"
+    else
+        printf '%s\n' "$kept"
+    fi | sudo tee /etc/hosts >/dev/null
+}
+
+# podman VERB ARGS..., then refresh the /etc/hosts names.
+pm_sync() {
+    local code=0
+    sudo podman "$@" || code=$?
+    sync_hosts
+    return "$code"
+}
 
 # Takes a run/create argument list, prints nothing; sets out=(...).
 translate_run() {
@@ -35,6 +67,10 @@ translate_run() {
             if [ "$a" = --network ]; then v=$1; shift; else v=${a#--network=}; fi
             case "$v" in default | default,*) v=podman${v#default} ;; esac
             out+=(--network "${v/,/:}")
+            ;;
+        --dns-domain | --dns-domain=*)
+            if [ "$a" = --dns-domain ]; then v=$1; shift; else v=${a#--dns-domain=}; fi
+            out+=(--label "$dns_label=$v")
             ;;
         --read-only-path | --read-only-path=*)
             if [ "$a" = --read-only-path ]; then v=$1; shift; else v=${a#--read-only-path=}; fi
@@ -155,11 +191,14 @@ inspect)
     apple_inspect "$@"
     ;;
 delete | rm)
-    if has_force "$@"; then pm rm --volumes --time 0 "$@"; else pm rm --volumes "$@"; fi
+    if has_force "$@"; then pm_sync rm --volumes --time 0 "$@"; else pm_sync rm --volumes "$@"; fi
     ;;
 run | create)
     translate_run "$@"
-    pm "$verb" "${out[@]}"
+    pm_sync "$verb" "${out[@]}"
+    ;;
+start | stop)
+    pm_sync "$verb" "$@"
     ;;
 network)
     sub=${1:-}

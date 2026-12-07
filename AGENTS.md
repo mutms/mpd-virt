@@ -48,8 +48,12 @@ deliberately does not resolve.
   on both networks, finding each interface by subnet, not name.
 - VMs have no way out but the tunnel: `wg0` dials `10.161.254.1:51820`
   (keepalive 25) and routes everything through it; DNS is gw's dnsmasq at
-  `10.162.0.1`. Their own firewall (mpd) limits their link to ssh from the Mac,
-  WireGuard to gw and mDNS.
+  `10.162.0.1`. Their own firewall (mpd) limits their link to ssh from the Mac
+  and WireGuard to gw.
+- The Mac reaches a VM's ssh as `mpd-<NNN>.mpdvm.test`, from Apple's
+  container DNS: a VM is created with `--dns-domain mpdvm.test`. The Mac
+  setup is printed by `gateway/bin/start.sh`; findings in
+  [`docs/redesign.md`](docs/redesign.md) §16.
 - The Mac reaches project URLs through gw: a route `10.163.0.0/16 via
   10.160.254.1` and `/etc/resolver/mpd.test` → `10.160.254.1`. gw's dnsmasq
   forwards `<NNN>.mpd.test` to `10.163.<NNN>.1` through the tunnel.
@@ -66,7 +70,7 @@ that `mpd-gw` is running and stops with a pointer to the script otherwise
 (`uninstall` deletes the gateway).
 It builds `mpd-gw` if missing (`--rebuild` to force), creates the networks
 and the volume `mpd-gw-state` if missing, starts `mpd-dummy` and `mpd-gw`
-(2 CPUs, 1G), and prints the Mac's `sudo` commands (route once per boot,
+(2 CPUs, 1G), and prints the Mac's `sudo` commands (route after every boot and `container system` restart,
 resolver once). It never runs `sudo` on macOS.
 
 `gw-init` (the entrypoint) applies everything on every start: `.254.1`
@@ -92,7 +96,7 @@ NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 
 | Verb | Args | Role |
 |---|---|---|
-| `create <NNN> [description]` | `--image= --memory= --cpus=` | Stops unless `mpd-gw` runs and the image exists. Adds missing ssh-config blocks first (so `ssh mpd-<NNN>` works if a later step fails), then runs `mpd-<NNN>` from `mpd-vm` (default) on `mpdnet`, `--memory 12g --cpus 8` by default. Over `container exec`: the dev user (passwordless sudo, `~/.ssh/mpd_key.pub`), `/opt/mpd` and `/var/lib/mpd` handed to it, `/etc/mpd/gw.json` (gw's key — this makes the VM managed for mpd), the VM's WireGuard key, then `gw peer add` — before `mpd --vm-setup`, which needs the tunnel. Then over SSH: pins the host key, pushes the per-VM CA, assets, installers, env, OCI mirror, runs `mpd --vm-setup`, writes the registry, and checks DNS, CA trust and the `exttests` site through gw. |
+| `create <NNN> [description]` | `--image= --memory= --cpus=` | Stops unless `mpd-gw` runs and the image exists. Adds missing ssh-config blocks first (so `ssh mpd-<NNN>` works if a later step fails), then runs `mpd-<NNN>` from `mpd-vm` (default) on `mpdnet` with `--dns-domain mpdvm.test`, `--memory 12g --cpus 8` by default. Over `container exec`: the dev user (passwordless sudo, `~/.ssh/mpd_key.pub`), `/opt/mpd` and `/var/lib/mpd` handed to it, `/etc/mpd/gw.json` (gw's key — this makes the VM managed for mpd), the VM's WireGuard key, then `gw peer add` — before `mpd --vm-setup`, which needs the tunnel. Then over SSH: pins the host key, pushes the per-VM CA, assets, installers, env, OCI mirror, runs `mpd --vm-setup`, writes the registry, and checks DNS, CA trust and the `exttests` site through gw. |
 | `start <NNN>` | — | Starts the VM (a no-op if running), records its address, refreshes env and authorized keys, re-runs `gw peer add` and restarts `wg-quick@wg0` — so after a gw restart, `start` reconnects a running VM at once — then checks as `create` does. |
 | `stop <NNN>` | — | `sudo systemctl poweroff` in the guest and waits until the container is stopped; `container stop --time 30` if the guest is unreachable. Stays registered with gw. |
 | `update <NNN>` | — | Refreshes assets, installers, env, OCI mirror, authorized keys; runs mpd's bootstrap step 20 from GitHub and `mpd --vm-upgrade`; reconnects to gw and checks. |
@@ -101,7 +105,7 @@ NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
 | `cert <name>…` | — | A certificate for a LAN server (names under `mpd.test`, outside VM zones) from the root CA: `~/.mpd-virt/certs/<name>.pem` and `<name>-key.pem`. A new key every run; installing it is yours. |
 | `gw <command…>` | — | Runs `gw <command…>` in `mpd-gw`, e.g. `mpd-virt gw server add git.mpd.test 10.1.10.101`, `gw server list`, `gw peer list`. |
-| `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does and the gateway (`mpd-gw`, `mpd-dummy`, `mpd-gw-state`, the networks; images stay), wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `assets/`, `installers/`), leaves `~/.ssh/config` as is, lists the follow-ups (Keychain, `/etc/resolver/mpd.test`, `container image prune`, binary). |
+| `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does and the gateway (`mpd-gw`, `mpd-dummy`, `mpd-gw-state`, the networks; images stay), wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `assets/`, `installers/`), leaves `~/.ssh/config` as is, lists the follow-ups (Keychain, `/etc/resolver/mpd.test`, the `mpdvm.test` container DNS domain, `container image prune`, binary). |
 
 After `create`, the Mac trusts the root CA once:
 `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/.mpd-virt/conf/caroot/rootCA.pem`
@@ -116,7 +120,7 @@ them is per VM:
 
 ```
 Host mpd-???
-    HostName %h.local
+    HostName %h.mpdvm.test
     UserKnownHostsFile "~/.mpd-virt/known_hosts/%n"
     IdentityFile "~/.ssh/mpd_key"
     IdentitiesOnly yes
@@ -132,10 +136,12 @@ Host vscode.vm.???
     RequestTTY yes
 ```
 
-`ssh mpd-<NNN>` reaches the VM by its mDNS name, which avahi in the VM
-answers wherever the runtime put it (the image's avahi drop-in turns on the
-MULTICAST flag Apple's runtime leaves off). The VM is where `mpd`, podman,
-PHP and the tools are; your IDE and agent work there.
+`ssh mpd-<NNN>` reaches the VM by its container DNS name,
+`mpd-<NNN>.mpdvm.test`, wherever the runtime put it. `create` and `start`
+warn when that name does not resolve to the VM's address. A block written
+by an older mpd-virt says `HostName %h.local`: change it to
+`%h.mpdvm.test` by hand. The VM is where `mpd`, podman, PHP and the tools
+are; your IDE and agent work there.
 
 `ssh vscode.vm.<NNN>` starts VS Code for the browser on the VM
 (mpd's `vscode-start`) and runs until Ctrl-C. The name is mpd's, published
@@ -246,7 +252,9 @@ podman, to develop mpd-virt and gw without a Mac:
   it. Rerun after the first `create` (the root CA is new then).
 - Pass lower `--memory`/`--cpus` to `create`.
 - Mac-only output is expected here: the Keychain trust hints from `create`,
-  `start` and `uninstall`, `/etc/resolver`, `sudo route`. Intended, not a
+  `start` and `uninstall`, `/etc/resolver`, `sudo route`. VM names come
+  from a managed block in this host's `/etc/hosts`, which `dev/container`
+  rewrites on run, start, stop and delete. Intended, not a
   bug: mpd-virt targets the Mac and has no Linux variant.
 
 ## Code layout
@@ -278,7 +286,7 @@ podman, to develop mpd-virt and gw without a Mac:
 - `docs/security.md` — trust model, network boundary, CAs, known gaps
 - `container/README.md` — the VM image
 - `docs/plan.md` — the working plan
-- `docs/redesign.md` — how Apple `container` behaves (addresses, mDNS,
+- `docs/redesign.md` — how Apple `container` behaves (addresses, DNS names,
   firewall, bridges) and the Mac runbooks; rerun the relevant sections
   after a `container` upgrade
 - `docs/panel.md` — the web panel plan (`https://www.mpd.test/`, not built yet)

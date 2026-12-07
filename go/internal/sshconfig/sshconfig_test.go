@@ -34,7 +34,7 @@ func TestWriteAddsBothBlocksOnce(t *testing.T) {
 	got := read(t, path)
 	for _, want := range []string{
 		"Host mpd-???\n",
-		"    HostName %h.local\n",
+		"    HostName %h.mpdvm.test\n",
 		"/known_hosts/%n\"\n",
 		"Host vscode.vm.???\n",
 		"    HostName %h.mpd.test\n",

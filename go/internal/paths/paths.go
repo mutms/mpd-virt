@@ -79,7 +79,7 @@ func VMRecord(id vmid.ID) string { return filepath.Join(VMDir(id), "vm.json") }
 func KnownHostsDir() string { return filepath.Join(Root(), "known_hosts") }
 
 // KnownHosts is a VM's pinned ssh host key, recorded on first contact
-// under mpd-<NNN>.local and refused if it ever changes. remove deletes it,
+// under mpd-<NNN>.mpdvm.test and refused if it ever changes. remove deletes it,
 // so a VM created again at the same id is a fresh first contact.
 func KnownHosts(id vmid.ID) string { return filepath.Join(KnownHostsDir(), id.Name()) }
 

@@ -18,7 +18,7 @@ func TestUnfinishedCreateStateIsCleared(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(paths.VMDir(id), "ca"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(paths.EnsureKnownHosts(id), []byte("mpd-158.local ssh-ed25519 AAAAstale\n"), 0o600); err != nil {
+	if err := os.WriteFile(paths.EnsureKnownHosts(id), []byte("mpd-158.mpdvm.test ssh-ed25519 AAAAstale\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := clearLeftoverState(id); err != nil {

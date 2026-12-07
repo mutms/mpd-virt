@@ -1,7 +1,7 @@
 // Package sshconfig adds mpd-virt's two static blocks to ~/.ssh/config:
 //
 //	Host mpd-???
-//	    HostName %h.local
+//	    HostName %h.mpdvm.test
 //	    UserKnownHostsFile "~/.mpd-virt/known_hosts/%n"
 //
 //	Host vscode.vm.???
@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/mutms/mpd-virt/go/internal/paths"
+	"github.com/mutms/mpd-virt/go/internal/vmid"
 )
 
 // Path is the ssh config file mpd-virt writes to (or $MPD_VIRT_TEST_SSH_CONFIG).
@@ -45,7 +46,7 @@ func blocks() []string {
 	return []string{
 		strings.Join(append([]string{
 			Hosts[0],
-			"    HostName %h.local",
+			"    HostName %h." + vmid.DNSDomain,
 			"    UserKnownHostsFile " + knownHosts,
 		}, keyLines()...), "\n"),
 		// %h, the full name: the pin file is named after it.

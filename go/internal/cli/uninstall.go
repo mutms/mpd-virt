@@ -9,6 +9,7 @@ import (
 	"github.com/mutms/mpd-virt/go/internal/gw"
 	"github.com/mutms/mpd-virt/go/internal/paths"
 	"github.com/mutms/mpd-virt/go/internal/registry"
+	"github.com/mutms/mpd-virt/go/internal/vmid"
 	"github.com/spf13/cobra"
 )
 
@@ -78,6 +79,10 @@ func uninstallCmd() *cobra.Command {
 			reportCATrustStore(cmd.Context())
 			if _, err := os.Stat("/etc/resolver/mpd.test"); err == nil {
 				fmt.Print("  • DNS:         sudo rm /etc/resolver/mpd.test\n")
+			}
+			if _, err := os.Stat("/etc/resolver/containerization." + vmid.DNSDomain); err == nil {
+				fmt.Printf("  • VM names:    sudo container system dns delete %s\n"+
+					"                and the [dns] domain in ~/.config/container/config.toml\n", vmid.DNSDomain)
 			}
 			fmt.Print("  • disk space:  container image prune\n" +
 				"  • the binary:  rm ~/.local/bin/mpd-virt   (or `make uninstall`)\n")

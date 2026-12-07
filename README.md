@@ -27,8 +27,19 @@ make install
 
 `make install` puts `mpd-virt` in `~/.local/bin`; that must be on your `PATH`.
 
+Give containers DNS names under `mpdvm.test`, so `ssh mpd-141` finds the
+VM. Do this once, before the gateway and any VM: the restart stops every
+running container, and a VM created earlier gets no name.
+
+```bash
+mkdir -p ~/.config/container
+printf '[dns]\ndomain = "mpdvm.test"\n' >> ~/.config/container/config.toml
+sudo container system dns create mpdvm.test
+container system stop && container system start
+```
+
 Start the gateway, then run the `sudo` commands it prints (the route again
-after every reboot):
+after every reboot and `container system` restart):
 
 ```bash
 gateway/bin/start.sh

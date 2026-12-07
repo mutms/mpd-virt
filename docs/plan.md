@@ -17,7 +17,7 @@ Working plan for the `nextgen` branch (Apple `container` only + gw container).
 | Mac route | `10.163.0.0/16 via 10.160.254.1` |
 | Mac DNS for `mpd.test` | `10.160.254.1` (dnsmasq in gw) |
 | gw status page | `10.160.254.1:80` |
-| Mac → VM ssh | `mpd-<NNN>.local` (avahi on mpdnet) |
+| Mac → VM ssh | `mpd-<NNN>.mpdvm.test` (Apple container DNS) |
 
 VMs see only gw's mpdnet `.254.1` (WireGuard); Mac-facing gw services listen
 on mpdgw `.254.1` only.

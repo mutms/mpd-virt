@@ -9,7 +9,7 @@ mpd=$(cd ../.. && pwd)/mpd
 ctx=$(mktemp -d)
 trap 'rm -rf "$ctx"' EXIT
 
-cp Containerfile hosts avahi-multicast.conf "$ctx/"
+cp Containerfile hosts "$ctx/"
 if [ -d "$mpd/.git" ]; then
     echo "mpd: $mpd (working tree)"
     cp -R "$mpd" "$ctx/mpd"

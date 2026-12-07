@@ -13,7 +13,7 @@ import (
 
 // vmTarget is the one way the cli package reaches a VM: user@ip with the
 // VM's host key pinned in ~/.mpd-virt/known_hosts/mpd-<NNN> under
-// mpd-<NNN>.local, the name `ssh mpd-<NNN>` looks it up by. First contact records
+// mpd-<NNN>.mpdvm.test, the name `ssh mpd-<NNN>` looks it up by. First contact records
 // the key (accept-new); any later change is refused, which is the property
 // create and update lean on — they push CA material to
 // whatever answers, so "whatever answers" must be provably the same VM
@@ -32,7 +32,7 @@ func vmTarget(ctx context.Context, id vmid.ID, ip string) (host.Target, error) {
 		User:           devUser(),
 		Host:           ip,
 		KnownHostsFile: paths.EnsureKnownHosts(id),
-		HostKeyAlias:   id.LocalName(),
+		HostKeyAlias:   id.DNSName(),
 		IdentityFile:   paths.MPDKey(),
 		IdentityAgent:  paths.MPDAgent(),
 	}, nil

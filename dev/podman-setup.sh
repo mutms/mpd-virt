@@ -18,11 +18,11 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
     podman golang-go make shellcheck git \
     wireguard-tools nftables iproute2 dnsutils jq curl \
-    avahi-daemon avahi-utils libnss-mdns systemd-resolved \
+    systemd-resolved \
     chromium libnss3-tools
 
-# mDNS (mpd-<NNN>.local) stays with avahi; resolved only routes mpd.test,
-# per link, set by dev/podman-configure.sh.
+# resolved only routes mpd.test, per link, set by dev/podman-configure.sh;
+# VM names (mpd-<NNN>.mpdvm.test) are in /etc/hosts, kept by dev/container.
 sudo mkdir -p /etc/systemd/resolved.conf.d
 printf '[Resolve]\nMulticastDNS=no\nLLMNR=no\n' |
     sudo tee /etc/systemd/resolved.conf.d/mpd-virt.conf >/dev/null

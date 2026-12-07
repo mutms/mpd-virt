@@ -106,6 +106,7 @@ func setupVM(ctx context.Context, id vmid.ID, ip, desc string) error {
 	syncAuthorizedKeys(ctx, t, registry.Entry{ID: id, IP: ip}, id.String())
 
 	// create registered the VM with gw before vm-setup brought wg0 up.
+	verifyDNSName(ctx, id, ip)
 	verifyReachable(ctx, id)
 	checkCATrust(ctx, id)
 	verifyTestSite(ctx, id)
