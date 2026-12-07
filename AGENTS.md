@@ -147,7 +147,8 @@ browser editor can push.
 hosts you register it with (how to create it is in the README). `create`
 authorizes it, and every verb that reaches a VM uses it alone, through an
 agent of its own (`~/.mpd-virt/mpd-agent.sock`). The verb starts that
-agent when none answers and adds the key, asking for its passphrase once.
+agent when none answers and adds the key. You type the passphrase once
+per Mac login; it is not stored in the Keychain.
 Both blocks use the same key and agent, so a forwarded agent (`-A`, an
 IDE relay) carries that key and none of your others.
 
