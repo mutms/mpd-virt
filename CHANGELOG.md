@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Configure ssh before creation of first mpd instance.
 - ssh config is only ever added to.
+- New VMs have an RSA 4096 host key only.
 
 ### Added
 

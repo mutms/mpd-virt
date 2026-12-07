@@ -49,8 +49,10 @@ injection in hostile project code walks straight back out through them.
 ## Host key continuity
 
 The image ships no ssh host key: `container/Containerfile` removes the set
-`openssh-server` generates, and a systemd drop-in runs `ssh-keygen -A`
-before sshd on first boot, so each VM has its own.
+`openssh-server` generates, and a systemd drop-in generates an RSA 4096
+host key before sshd on first boot, so each VM has its own. sshd offers
+that key alone (`HostKey`); no elliptic-curve host key, for the same
+reason `mpd_key` is RSA.
 
 The host key proves the machine at an address is the VM that was created —
 key auth cannot stand in for it (a rogue endpoint can accept an

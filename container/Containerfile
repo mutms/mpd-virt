@@ -35,11 +35,11 @@ RUN apt-get update \
     # its own on first boot.
     && rm -f /etc/ssh/ssh_host_*
 
-# sshd: key-only, and its own host key on first boot. The empty
-# ExecStartPre clears the unit's own list: its `sshd -t` runs before any
-# appended entry and fails outright when there is no host key yet, so the
-# keygen has to be put in front of it. `ssh-keygen -A` writes only what is
-# missing, so later boots are a no-op.
+# sshd: key-only, and its own host key on first boot: RSA 4096 only, see
+# docs/security.md. The empty ExecStartPre clears the unit's own list: its
+# `sshd -t` runs before any appended entry and fails outright when there
+# is no host key yet, so the keygen has to be put in front of it. Later
+# boots find the key and skip it.
 RUN set -eux; \
     mkdir -p /run/sshd /etc/systemd/system/ssh.service.d; \
     printf '%s\n' \
@@ -48,11 +48,12 @@ RUN set -eux; \
       'PubkeyAuthentication yes' \
       'PermitRootLogin no' \
       'UseDNS no' \
+      'HostKey /etc/ssh/ssh_host_rsa_key' \
       > /etc/ssh/sshd_config.d/10-hardening.conf; \
     printf '%s\n' \
       '[Service]' \
       'ExecStartPre=' \
-      'ExecStartPre=/usr/bin/ssh-keygen -A' \
+      'ExecStartPre=/bin/sh -c "test -f /etc/ssh/ssh_host_rsa_key || /usr/bin/ssh-keygen -q -t rsa -b 4096 -N \x27\x27 -f /etc/ssh/ssh_host_rsa_key"' \
       'ExecStartPre=/usr/sbin/sshd -t' \
       > /etc/systemd/system/ssh.service.d/10-hostkeys.conf
 
