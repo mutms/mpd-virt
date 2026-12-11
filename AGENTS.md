@@ -113,7 +113,8 @@ Locked and proxied VMs are files in `/var/lib/gw/locked/` and
   dropped and its source address locked in the kernel at once; gw locks
   the whole VM within a second and logs protocol and port. TCP 80 is
   redirected to gw's logger (`10.162.0.1:9080`), which logs the request
-  line and Host as well, then closes without an answer.
+  line and Host as well, then closes without an answer. This holds for
+  a VM that is already locked: its attempts are still logged.
 - **Banned names and addresses**: `gateway/container/banned` (in the
   image at `/etc/gw/banned`) lists the usual channels for stolen data —
   messaging bots, webhooks, tunnels, paste sites, DNS loggers — and
