@@ -281,7 +281,9 @@ means no action.
   overlaid onto `/opt/mpd/assets/` by `create` and `update` (not `start`;
   it survives reboots). `vm/bin` lands on the VM's PATH; `vm/home/default/`
   is seeded into the dev user's home only where a file is missing,
-  `vm/home/forced/` overwritten on every `mpd --vm-setup`. Files mpd-virt
+  `vm/home/forced/` overwritten on every `mpd --vm-setup`. `vm/sbin/mpd-sync`,
+  when present, is run as root by the image's `mpd-sync` service (a
+  root-owned copy in `/run`, restarted when it exits). Files mpd-virt
   drops are recorded in `/opt/mpd/.git/info/exclude`, so they stay out of
   `git status` and a file deleted on the Mac is removed from the VM. An
   empty `assets/` clears the overlay. A digest at

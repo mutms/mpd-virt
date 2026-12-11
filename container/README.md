@@ -28,3 +28,6 @@ fresh VM.
 - `/etc/environment` sets `NODE_EXTRA_CA_CERTS` to the system CA bundle,
   so Node.js trusts what the VM trusts (mpd's CA; mitmproxy's while
   proxied) in every ssh login.
+- `mpd-sync.path`/`.service`: an optional root service from the assets
+  overlay. When `vm/sbin/mpd-sync` is in it, systemd runs a root-owned
+  copy from `/run` on every boot; without it nothing runs.

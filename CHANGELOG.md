@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (optional, `proxy/bin/start.sh`); the VM trusts it while proxied.
 - `log` shows a VM's gateway log.
 - `list` shows locked and proxied VMs.
+- The VM image runs an optional root service from your assets
+  (`vm/sbin/mpd-sync`).
 - `10.160.254.3` is reserved for future gateway management; VMs that try
   to reach it are locked.
 

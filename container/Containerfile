@@ -67,6 +67,34 @@ RUN echo 'tmpfs /dev/shm tmpfs defaults,nosuid,nodev,size=50% 0 0' >> /etc/fstab
 # pam_env applies it to every ssh login: shells and IDE backends alike.
 RUN echo 'NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt' >> /etc/environment
 
+# An optional root service from the assets overlay: when
+# ~/.mpd-virt/assets/vm/sbin/mpd-sync lands in the VM, systemd runs it as
+# root, now and on every boot while it is there. It runs a root-owned copy
+# in /run, never the dev user's file in place.
+RUN set -eux; \
+    printf '%s\n' \
+      '[Unit]' \
+      'Description=mpd sync service from the assets overlay' \
+      'ConditionPathExists=/opt/mpd/assets/vm/sbin/mpd-sync' \
+      '' \
+      '[Service]' \
+      'ExecStartPre=/usr/bin/install -m 0700 -o root -g root /opt/mpd/assets/vm/sbin/mpd-sync /run/mpd-sync' \
+      'ExecStart=/run/mpd-sync' \
+      'Restart=always' \
+      'RestartSec=5' \
+      > /etc/systemd/system/mpd-sync.service; \
+    printf '%s\n' \
+      '[Unit]' \
+      'Description=mpd sync service from the assets overlay' \
+      '' \
+      '[Path]' \
+      'PathExists=/opt/mpd/assets/vm/sbin/mpd-sync' \
+      '' \
+      '[Install]' \
+      'WantedBy=paths.target' \
+      > /etc/systemd/system/mpd-sync.path; \
+    systemctl enable mpd-sync.path
+
 # OCI images carry no /etc/hosts (the build leaves an empty root-only
 # placeholder); mpd keeps its DNS records there, so ship a real one.
 COPY --chmod=644 hosts /etc/hosts
