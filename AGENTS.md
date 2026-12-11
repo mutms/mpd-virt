@@ -114,6 +114,13 @@ Locked and proxied VMs are files in `/var/lib/gw/locked/` and
   the whole VM within a second and logs protocol and port. TCP 80 is
   redirected to gw's logger (`10.162.0.1:9080`), which logs the request
   line and Host as well, then closes without an answer.
+- **Banned names and addresses**: `gateway/container/banned` (in the
+  image at `/etc/gw/banned`) lists the usual channels for stolen data —
+  messaging bots, webhooks, tunnels, paste sites, DNS loggers — and
+  Telegram's address ranges. gw's dnsmasq answers a banned name, and
+  every name under it, with NXDOMAIN; gw reads its query log and locks a
+  VM that asked. A packet to a banned address is dropped and locks the VM
+  as the reserved address does. Edit the list and rebuild `mpd-gw`.
 
 ## mpd-proxy
 
@@ -339,7 +346,7 @@ podman, to develop mpd-virt and gw without a Mac:
 - `go/internal/exec/` — the ONLY package that runs external commands
   (allow-listed)
 - `gateway/` — gw: `go/` (module: `peers`, `servers`, `vmstate` locks and
-  proxies, `vmlog`, `relay`, `mgmt`), `container/` (Containerfile,
+  proxies, `vmlog`, `relay`, `mgmt`, `dnsnames`, `banned`), `container/` (Containerfile,
   `gw-init`), `bin/start.sh`
 - `proxy/` — mpd-proxy: `container/` (Containerfile, `proxy-init`),
   `bin/start.sh`

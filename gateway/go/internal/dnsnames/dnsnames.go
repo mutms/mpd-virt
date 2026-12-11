@@ -42,6 +42,10 @@ type entry struct {
 type Map struct {
 	mu    sync.Mutex
 	names map[key]entry
+
+	// OnQuery, when set before Follow, is told each name a VM asks for.
+	OnQuery func(id, name string)
+
 	// queries maps a dnsmasq serial to the name asked, so a CNAME chain's
 	// final address is labelled with the name the VM asked for.
 	queries map[string]string
@@ -103,6 +107,9 @@ func (m *Map) Add(line string) {
 	id, ok := vmlog.IDFromAddr(addr)
 	if !ok || !validName.MatchString(name) {
 		return
+	}
+	if strings.HasPrefix(verb, "query[") && m.OnQuery != nil {
+		m.OnQuery(id, name)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()

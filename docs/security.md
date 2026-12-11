@@ -39,6 +39,11 @@ VMs sit on `mpdnet`, an internal network: no route out but through
 - `10.160.254.3` is reserved for future gateway management. A VM that
   tries to reach it is locked at once and the attempt logged
   (`mpd-virt log <NNN>`); unlock is manual.
+- Names and addresses in gw's banned list (`gateway/container/banned`:
+  messaging bots, webhooks, tunnels, paste sites, DNS loggers) are not
+  resolved or reached; a VM that asks for one or sends to one is locked
+  the same way. It catches careless exfiltration, not a determined one:
+  a VM can still reach any other address, or resolve over HTTPS itself.
 
 ### Lock
 

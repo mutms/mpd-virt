@@ -41,4 +41,5 @@ RUN apt-get update \
 ENV WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD=1
 COPY --from=build /out/gw /usr/local/bin/gw
 COPY container/gw-init /usr/local/sbin/gw-init
+COPY container/banned /etc/gw/banned
 ENTRYPOINT ["/usr/local/sbin/gw-init"]

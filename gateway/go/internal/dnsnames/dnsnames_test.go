@@ -82,3 +82,17 @@ func TestLookupCatchesUp(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestOnQuery(t *testing.T) {
+	m := New("")
+	var got []string
+	m.OnQuery = func(id, name string) { got = append(got, id+" "+name) }
+	m.Add("Dec 11 10:34:25 dnsmasq[12]: 2 10.162.0.141/34991 query[A] API.Telegram.org from 10.162.0.141")
+	m.Add("Dec 11 10:34:25 dnsmasq[12]: 2 10.162.0.141/34991 config api.telegram.org is NXDOMAIN")
+	m.Add("Dec 11 10:34:25 dnsmasq[12]: 3 10.160.0.1/5353 query[A] t.me from 10.160.0.1")
+	m.Add("Dec 11 10:34:25 dnsmasq[12]: 4 10.163.141.7/5353 query[AAAA] t.me from 10.163.141.7")
+	want := []string{"141 api.telegram.org", "141 t.me"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("OnQuery got %q, want %q", got, want)
+	}
+}

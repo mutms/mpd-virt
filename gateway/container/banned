@@ -1,0 +1,77 @@
+# Names and IPv4 ranges no VM has a reason to reach: messaging bots,
+# webhooks, tunnels, paste and drop sites, out-of-band DNS loggers, the
+# usual channels for stolen data. gw's dnsmasq answers a name (and every
+# name under it) with NXDOMAIN; a VM that asks for one, or sends anything
+# to an address here, is locked and the attempt logged (mpd-virt log NNN).
+# One entry per line; edit and rebuild mpd-gw to change it.
+
+# Messaging
+telegram.org
+telegram.me
+t.me
+discord.com
+discordapp.com
+discord.gg
+hooks.slack.com
+
+# Telegram's published ranges (core.telegram.org/resources/cidr.txt):
+# bots are often reached by address.
+91.105.192.0/23
+91.108.4.0/22
+91.108.8.0/22
+91.108.12.0/22
+91.108.16.0/22
+91.108.20.0/22
+91.108.56.0/22
+149.154.160.0/20
+185.76.151.0/24
+
+# Request catchers and webhooks
+webhook.site
+pipedream.net
+requestcatcher.com
+requestbin.net
+beeceptor.com
+hookbin.com
+ptsv3.com
+
+# Out-of-band interaction and DNS loggers
+interact.sh
+oast.fun
+oast.live
+oast.me
+oast.online
+oast.pro
+oast.site
+oastify.com
+burpcollaborator.net
+dnslog.cn
+ceye.io
+dnslog.link
+
+# Tunnels (not trycloudflare.com: mpd's trycloudflare-start uses it)
+ngrok.io
+ngrok.app
+ngrok.dev
+ngrok-free.app
+ngrok-free.dev
+loca.lt
+localtunnel.me
+serveo.net
+localhost.run
+lhr.life
+pinggy.io
+pinggy.link
+bore.pub
+
+# Paste and file drops
+pastebin.com
+paste.ee
+hastebin.com
+termbin.com
+transfer.sh
+file.io
+0x0.st
+temp.sh
+gofile.io
+anonfiles.com

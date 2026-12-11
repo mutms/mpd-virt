@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/mutms/mpd-virt/gateway/go/internal/banned"
 	"github.com/mutms/mpd-virt/gateway/go/internal/dnsnames"
 	"github.com/mutms/mpd-virt/gateway/go/internal/mgmt"
 	"github.com/mutms/mpd-virt/gateway/go/internal/peers"
@@ -184,6 +185,12 @@ func serve() {
 	defer stop()
 	go mgmt.Serve(ctx)
 	names := dnsnames.New(dnsnames.LogFile)
+	if list, err := banned.Load(banned.File); err != nil {
+		log.Printf("gw: banned: %v", err)
+	} else {
+		names.OnQuery = list.Query
+	}
+	go banned.Serve(ctx)
 	go names.Follow(ctx)
 	go relay.Serve(ctx, names)
 	go func() {

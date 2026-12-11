@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`vm/sbin/mpd-sync`).
 - `10.160.254.3` is reserved for future gateway management; VMs that try
   to reach it are locked.
+- VMs that look up or contact common exfiltration services (Telegram,
+  Discord, webhooks, tunnels, paste sites) are locked.
 
 ### Fixed
 

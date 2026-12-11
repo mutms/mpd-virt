@@ -35,6 +35,21 @@ ip route replace default via 10.160.0.1 dev "$gwif" metric 50
 # request is logged too.
 mgmt=10.160.254.3
 
+# /etc/gw/banned: names go to dnsmasq (NXDOMAIN), IPv4 ranges to the nft
+# set; gw locks a VM that asks for one or sends anything to the other.
+mkdir -p /run/gw
+: >/run/gw/banned.conf
+banned_ips=
+while read -r entry _; do
+    case $entry in
+    '' | '#'*) ;;
+    *[!0-9./]*) echo "address=/$entry/" >>/run/gw/banned.conf ;;
+    *) banned_ips="${banned_ips:+$banned_ips, }$entry" ;;
+    esac
+done </etc/gw/banned
+banned_set=
+[ -z "$banned_ips" ] || banned_set="elements = { $banned_ips }"
+
 nft -f - <<EOF
 flush ruleset
 table inet gw {
@@ -46,6 +61,8 @@ table inet gw {
     set hits { type ipv4_addr . inet_proto . inet_service; size 1024; flags dynamic,timeout; timeout 5m; }
     set hits_other { type ipv4_addr . inet_proto; size 1024; flags dynamic,timeout; timeout 5m; }
     set relay_conns { type ipv4_addr; size 4096; flags dynamic; }
+    set banned { type ipv4_addr; flags interval; $banned_set }
+    set banned_hits { type ipv4_addr . ipv4_addr; size 1024; flags dynamic,timeout; timeout 5m; }
     chain pre {
         type filter hook prerouting priority -150; policy accept;
         iifname "wg0" ip daddr $mgmt tcp dport 80 ct state established accept
@@ -54,6 +71,7 @@ table inet gw {
         iifname "wg0" ip daddr $mgmt tcp dport 80 add @locked_src { ip saddr } accept
         iifname "wg0" ip daddr $mgmt meta l4proto { tcp, udp } add @hits { ip saddr . meta l4proto . th dport } add @locked_src { ip saddr } drop
         iifname "wg0" ip daddr $mgmt add @hits_other { ip saddr . meta l4proto } add @locked_src { ip saddr } drop
+        iifname "wg0" ip daddr @banned add @banned_hits { ip saddr . ip daddr } add @locked_src { ip saddr } drop
         iifname "wg0" ip saddr @proxied ip daddr != 10.160.0.0/14 tcp flags syn ct state new add @relay_conns { ip saddr ct count over 128 } drop
     }
     chain redirect_in {
@@ -106,6 +124,7 @@ ip link set wg0 mtu 1420 up
 mkdir -p /run/gw
 : >/run/gw/dnsmasq-servers
 : >/run/gw/servers.hosts
+: >/run/gw/dnsmasq.log
 # mpd.test is answered here, never forwarded: the Mac sends it back to gw.
 # VM zones go to the VM (servers-file), other names from servers.hosts.
 # The query log tells gw which name a VM resolved to an address, for
@@ -113,6 +132,7 @@ mkdir -p /run/gw
 dnsmasq --listen-address=10.162.0.1 --listen-address=10.160.254.1 --bind-dynamic --no-hosts \
     --local=/mpd.test/ --addn-hosts=/run/gw/servers.hosts \
     --servers-file=/run/gw/dnsmasq-servers --pid-file=/run/gw/dnsmasq.pid \
+    --conf-file=/run/gw/banned.conf \
     --log-queries=extra --log-async=100 --log-facility=/run/gw/dnsmasq.log
 
 exec /usr/local/bin/gw
