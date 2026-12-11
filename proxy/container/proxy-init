@@ -60,5 +60,8 @@ exec setpriv --reuid=mitm --regid=mitm --clear-groups --inh-caps=-all \
     --set confdir=/var/lib/mitm --set web_password="$(cat $pw)" \
     --ignore-hosts "$ignore" \
     -s /usr/local/share/mpd-proxy/mpd_labels.py \
+    --set web_columns=tls --set web_columns=icon --set web_columns=path \
+    --set web_columns=method --set web_columns=status --set web_columns=size \
+    --set web_columns=time --set web_columns=comment \
     --mode regular@8080 --listen-host $addr \
     --web-host $addr --web-port 8081 --no-web-open-browser
