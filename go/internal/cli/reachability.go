@@ -96,10 +96,10 @@ func startCmd() *cobra.Command {
 			if err := connectGW(ctx, t, id); err != nil {
 				return err
 			}
-			verifyDNSName(ctx, id, ip)
 			verifyReachable(ctx, id)
 			checkCATrust(ctx, id)
 			verifyTestSite(ctx, id)
+			verifyDNSName(ctx, id, ip)
 			return nil
 		},
 	}
@@ -171,11 +171,12 @@ func verifyReachable(ctx context.Context, id vmid.ID) {
 
 // verifyDNSName checks that the Mac resolves mpd-<NNN>.mpdvm.test to the
 // VM's address, the name `ssh mpd-<NNN>` uses. A warning, not a failure.
-// A VM gets a new address on every start and the Mac caches the old one
-// for a few seconds, so it retries before warning.
+// A VM gets a new address on every start, and Apple's container DNS
+// answers for it only some seconds later (the Mac may cache the old one
+// meanwhile), so it retries for about 20 seconds before warning.
 func verifyDNSName(ctx context.Context, id vmid.ID, ip string) {
 	var last []string
-	for attempt := 0; attempt < 8; attempt++ {
+	for attempt := 0; attempt < 20; attempt++ {
 		if attempt > 0 {
 			time.Sleep(time.Second)
 		}
