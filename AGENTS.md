@@ -124,8 +124,15 @@ mitmproxy's standalone build, pinned by version and SHA-256. It runs on
 password). `proxy-init` adds `10.160.254.2`, a firewall (in: `:8080` from gw
 `.254.1`, `:8081` from the Mac; out: nothing in `10.160.0.0/14`), then runs
 `mitmweb` as the unprivileged `mitm` user with no capabilities.
-`anthropic.com`, `claude.com` and `claude.ai` (and their subdomains) pass
-through undecrypted, matched by TLS SNI: they carry the Claude login token. mitmweb is at
+`anthropic.com`, `claude.com`, `claude.ai` and `jetbrains.com` (and their
+subdomains) pass through undecrypted, matched by TLS SNI: they carry the
+Claude login token and the IDE account. Each flow's comment names its VM
+(`mpd-<NNN>`) and, for a connection to an address, the name the VM
+resolved to it through gw: gw's dnsmasq logs its answers
+(`/run/gw/dnsmasq.log`, truncated at 8 MiB), gw keeps VM + address → name
+for a day, and the relay sends both as `X-Mpd-VM` / `X-Mpd-Name` on its
+`CONNECT`; the addon `proxy/container/mpd_labels.py` puts them in the
+comment. mitmweb is at
 `http://10.160.254.2:8081/`; its password:
 `container exec mpd-proxy cat /var/lib/mitm/web-password`.
 While a VM is proxied it trusts mitmproxy's CA in its system store,

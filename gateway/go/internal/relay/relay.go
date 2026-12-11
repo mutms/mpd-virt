@@ -19,6 +19,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/mutms/mpd-virt/gateway/go/internal/vmlog"
 )
 
 const (
@@ -41,8 +43,13 @@ var (
 	broadcast = netip.MustParseAddr("255.255.255.255")
 )
 
+// Names tells the relay what a VM called an address; nil names nothing.
+type Names interface {
+	Lookup(id string, ip netip.Addr) string
+}
+
 // Serve accepts redirected connections until ctx ends.
-func Serve(ctx context.Context) {
+func Serve(ctx context.Context, names Names) {
 	ln, err := net.Listen("tcp4", Listen)
 	if err != nil {
 		log.Printf("gw: relay: %v", err)
@@ -62,7 +69,7 @@ func Serve(ctx context.Context) {
 		case sem <- struct{}{}:
 			go func() {
 				defer func() { <-sem }()
-				handle(c.(*net.TCPConn))
+				handle(c.(*net.TCPConn), names)
 			}()
 		default:
 			c.Close()
@@ -70,13 +77,13 @@ func Serve(ctx context.Context) {
 	}
 }
 
-func handle(c *net.TCPConn) {
+func handle(c *net.TCPConn, names Names) {
 	defer c.Close()
 	dst, err := originalDst(c)
 	if err != nil || !Allowed(dst.Addr()) {
 		return
 	}
-	up, br, err := connect(Proxy, dst)
+	up, br, err := connect(Proxy, dst, labels(c, dst, names))
 	if err != nil {
 		return
 	}
@@ -91,14 +98,35 @@ func Allowed(a netip.Addr) bool {
 		!a.IsMulticast() && !a.IsLinkLocalUnicast() && a != broadcast
 }
 
+// labels are the CONNECT headers that tell mpd-proxy where a connection
+// came from: X-Mpd-VM is the VM's name, X-Mpd-Name the name the VM resolved
+// to the destination through gw, when there is one.
+func labels(c net.Conn, dst netip.AddrPort, names Names) map[string]string {
+	src, err := netip.ParseAddrPort(c.RemoteAddr().String())
+	if err != nil {
+		return nil
+	}
+	id, ok := vmlog.IDFromAddr(src.Addr())
+	if !ok {
+		return nil
+	}
+	h := map[string]string{"X-Mpd-VM": "mpd-" + id}
+	if names != nil {
+		if n := names.Lookup(id, dst.Addr()); n != "" {
+			h["X-Mpd-Name"] = n
+		}
+	}
+	return h
+}
+
 // connect opens a tunnel to dst through the proxy at addr. The reader it
 // returns holds any bytes the proxy sent past its response head.
-func connect(addr string, dst netip.AddrPort) (net.Conn, *bufio.Reader, error) {
+func connect(addr string, dst netip.AddrPort, headers map[string]string) (net.Conn, *bufio.Reader, error) {
 	up, err := net.DialTimeout("tcp4", addr, dialTimeout)
 	if err != nil {
 		return nil, nil, err
 	}
-	br, err := handshake(up, dst)
+	br, err := handshake(up, dst, headers)
 	if err != nil {
 		up.Close()
 		return nil, nil, err
@@ -108,10 +136,18 @@ func connect(addr string, dst netip.AddrPort) (net.Conn, *bufio.Reader, error) {
 
 // handshake sends CONNECT for dst and reads the proxy's response head,
 // bounded in size and time.
-func handshake(up net.Conn, dst netip.AddrPort) (*bufio.Reader, error) {
+func handshake(up net.Conn, dst netip.AddrPort, headers map[string]string) (*bufio.Reader, error) {
 	_ = up.SetDeadline(time.Now().Add(connectTimeout))
 	defer up.SetDeadline(time.Time{})
-	if _, err := fmt.Fprintf(up, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", dst, dst); err != nil {
+	var req strings.Builder
+	fmt.Fprintf(&req, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n", dst, dst)
+	for _, k := range []string{"X-Mpd-VM", "X-Mpd-Name"} {
+		if v := headers[k]; v != "" {
+			fmt.Fprintf(&req, "%s: %s\r\n", k, v)
+		}
+	}
+	req.WriteString("\r\n")
+	if _, err := io.WriteString(up, req.String()); err != nil {
 		return nil, err
 	}
 	br := bufio.NewReaderSize(up, headLimit)

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/mutms/mpd-virt/gateway/go/internal/dnsnames"
 	"github.com/mutms/mpd-virt/gateway/go/internal/mgmt"
 	"github.com/mutms/mpd-virt/gateway/go/internal/peers"
 	"github.com/mutms/mpd-virt/gateway/go/internal/relay"
@@ -182,7 +183,9 @@ func serve() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	go mgmt.Serve(ctx)
-	go relay.Serve(ctx)
+	names := dnsnames.New(dnsnames.LogFile)
+	go names.Follow(ctx)
+	go relay.Serve(ctx, names)
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("gw: %v", err)

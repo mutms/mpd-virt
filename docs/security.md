@@ -67,9 +67,9 @@ is down, a proxied VM's connections fail rather than go direct; its UDP
 checks that `mpd-proxy` holds it. mitmproxy's CA has no name constraints:
 a proxied VM trusts it in its system store while proxied (mpd-virt passes
 exactly one CA certificate from `mpd-proxy`, never anything else, and
-`unproxy` removes it); the Mac never trusts it. Anthropic's and Claude's
-domains pass through mitmproxy undecrypted, so a Claude login token in a
-proxied VM never shows up in its flows.
+`unproxy` removes it); the Mac never trusts it. Anthropic's, Claude's and
+JetBrains' domains pass through mitmproxy undecrypted, so account tokens in
+a proxied VM never show up in its flows.
 
 Inside each VM, mpd's firewall restricts the VM's link to ssh from the Mac
 and WireGuard to gw. That rule lives in the VM, so a VM with root can

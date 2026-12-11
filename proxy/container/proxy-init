@@ -48,15 +48,17 @@ if [ ! -s $pw ]; then
 fi
 chown root:root $pw
 chmod 0600 $pw
-# Anthropic's services pass through undecrypted: their traffic carries the
-# Claude login token, which has no business in a proxy's flow list. The
+# Account services pass through undecrypted: Anthropic's and Claude's carry
+# the Claude login token, JetBrains' the IDE account; neither has any
+# business in a proxy's flow list. The
 # connection still goes through; only its contents stay private. gw sends
 # addresses, not names, so the pattern matches the TLS SNI.
-ignore='(^|\.)(anthropic\.com|claude\.com|claude\.ai)(:[0-9]+)?$'
+ignore='(^|\.)(anthropic\.com|claude\.com|claude\.ai|jetbrains\.com)(:[0-9]+)?$'
 exec setpriv --reuid=mitm --regid=mitm --clear-groups --inh-caps=-all \
     --bounding-set=-all --no-new-privs -- \
     env HOME=/var/lib/mitm mitmweb \
     --set confdir=/var/lib/mitm --set web_password="$(cat $pw)" \
     --ignore-hosts "$ignore" \
+    -s /usr/local/share/mpd-proxy/mpd_labels.py \
     --mode regular@8080 --listen-host $addr \
     --web-host $addr --web-port 8081 --no-web-open-browser

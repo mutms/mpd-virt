@@ -26,4 +26,5 @@ RUN set -eux; \
     useradd --system --home-dir /var/lib/mitm --shell /usr/sbin/nologin mitm
 
 COPY container/proxy-init /usr/local/sbin/proxy-init
+COPY --chmod=644 container/mpd_labels.py /usr/local/share/mpd-proxy/mpd_labels.py
 ENTRYPOINT ["/usr/local/sbin/proxy-init"]
