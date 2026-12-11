@@ -132,7 +132,8 @@ resolved to it through gw: gw's dnsmasq logs its answers
 (`/run/gw/dnsmasq.log`, truncated at 8 MiB), gw keeps VM + address → name
 for a day, and the relay sends both as `X-Mpd-VM` / `X-Mpd-Name` on its
 `CONNECT`; the addon `proxy/container/mpd_labels.py` puts them in the
-comment. mitmweb is at
+comment. The relay also sends the VM's address and port as `X-Mpd-Src`,
+which the addon shows as the flow's client in place of gw's. mitmweb is at
 `http://10.160.254.2:8081/`; its password:
 `container exec mpd-proxy cat /var/lib/mitm/web-password`.
 While a VM is proxied it trusts mitmproxy's CA in its system store,

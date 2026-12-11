@@ -99,8 +99,9 @@ func Allowed(a netip.Addr) bool {
 }
 
 // labels are the CONNECT headers that tell mpd-proxy where a connection
-// came from: X-Mpd-VM is the VM's name, X-Mpd-Name the name the VM resolved
-// to the destination through gw, when there is one.
+// came from: X-Mpd-VM is the VM's name, X-Mpd-Src its address and port (the
+// tunnel or a podman container), X-Mpd-Name the name the VM resolved to the
+// destination through gw, when there is one.
 func labels(c net.Conn, dst netip.AddrPort, names Names) map[string]string {
 	src, err := netip.ParseAddrPort(c.RemoteAddr().String())
 	if err != nil {
@@ -110,7 +111,7 @@ func labels(c net.Conn, dst netip.AddrPort, names Names) map[string]string {
 	if !ok {
 		return nil
 	}
-	h := map[string]string{"X-Mpd-VM": "mpd-" + id}
+	h := map[string]string{"X-Mpd-VM": "mpd-" + id, "X-Mpd-Src": src.String()}
 	if names != nil {
 		if n := names.Lookup(id, dst.Addr()); n != "" {
 			h["X-Mpd-Name"] = n
@@ -141,7 +142,7 @@ func handshake(up net.Conn, dst netip.AddrPort, headers map[string]string) (*buf
 	defer up.SetDeadline(time.Time{})
 	var req strings.Builder
 	fmt.Fprintf(&req, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n", dst, dst)
-	for _, k := range []string{"X-Mpd-VM", "X-Mpd-Name"} {
+	for _, k := range []string{"X-Mpd-VM", "X-Mpd-Src", "X-Mpd-Name"} {
 		if v := headers[k]; v != "" {
 			fmt.Fprintf(&req, "%s: %s\r\n", k, v)
 		}

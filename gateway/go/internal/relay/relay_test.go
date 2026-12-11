@@ -56,11 +56,11 @@ func fakeProxy(t *testing.T, reply, tail string) (net.Conn, chan string) {
 func TestHandshake(t *testing.T) {
 	dst := netip.MustParseAddrPort("93.184.216.34:443")
 	up, got := fakeProxy(t, "HTTP/1.1 200 Connection established\r\nX: y\r\n\r\n", "early")
-	br, err := handshake(up, dst, map[string]string{"X-Mpd-VM": "mpd-141", "X-Mpd-Name": "example.com"})
+	br, err := handshake(up, dst, map[string]string{"X-Mpd-VM": "mpd-141", "X-Mpd-Src": "10.162.0.141:40000", "X-Mpd-Name": "example.com"})
 	if err != nil {
 		t.Fatalf("handshake: %v", err)
 	}
-	if h := <-got; h != "CONNECT 93.184.216.34:443 HTTP/1.1\r\nHost: 93.184.216.34:443\r\nX-Mpd-VM: mpd-141\r\nX-Mpd-Name: example.com\r\n\r\n" {
+	if h := <-got; h != "CONNECT 93.184.216.34:443 HTTP/1.1\r\nHost: 93.184.216.34:443\r\nX-Mpd-VM: mpd-141\r\nX-Mpd-Src: 10.162.0.141:40000\r\nX-Mpd-Name: example.com\r\n\r\n" {
 		t.Errorf("request %q", h)
 	}
 	if rest, _ := io.ReadAll(br); string(rest) != "early" {
