@@ -26,5 +26,8 @@ RUN set -eux; \
     useradd --system --home-dir /var/lib/mitm --shell /usr/sbin/nologin mitm
 
 COPY container/proxy-init /usr/local/sbin/proxy-init
-COPY --chmod=644 container/mpd_labels.py /usr/local/share/mpd-proxy/mpd_labels.py
+# The flow-labelling addon; mitmweb runs as mitm, so it must be readable.
+COPY container/mpd_labels.py /usr/local/share/mpd-proxy/mpd_labels.py
+RUN chmod 0755 /usr/local/share/mpd-proxy \
+    && chmod 0644 /usr/local/share/mpd-proxy/mpd_labels.py
 ENTRYPOINT ["/usr/local/sbin/proxy-init"]
