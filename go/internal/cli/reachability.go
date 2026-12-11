@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/mutms/mpd-virt/go/internal/gw"
@@ -170,17 +171,33 @@ func verifyReachable(ctx context.Context, id vmid.ID) {
 
 // verifyDNSName checks that the Mac resolves mpd-<NNN>.mpdvm.test to the
 // VM's address, the name `ssh mpd-<NNN>` uses. A warning, not a failure.
+// A VM gets a new address on every start and the Mac caches the old one
+// for a few seconds, so it retries before warning.
 func verifyDNSName(ctx context.Context, id vmid.ID, ip string) {
-	c, cancel := context.WithTimeout(ctx, 3*time.Second)
-	addrs, err := net.DefaultResolver.LookupHost(c, id.DNSName())
-	cancel()
-	if err == nil {
+	var last []string
+	for attempt := 0; attempt < 8; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Second)
+		}
+		c, cancel := context.WithTimeout(ctx, 3*time.Second)
+		addrs, err := net.DefaultResolver.LookupHost(c, id.DNSName())
+		cancel()
+		if err != nil {
+			last = nil
+			continue
+		}
+		last = addrs
 		for _, a := range addrs {
 			if a == ip {
 				pass("ssh name: " + id.DNSName() + " → " + ip)
 				return
 			}
 		}
+	}
+	if len(last) > 0 {
+		fmt.Printf("  ⚠ ssh name: %s still resolves to %s, not %s (cached); `ssh %s` works once that expires.\n",
+			id.DNSName(), strings.Join(last, ", "), ip, id.Name())
+		return
 	}
 	fmt.Printf("  ⚠ ssh name: %s does not resolve to %s, so `ssh %s` fails.\n"+
 		"    Set up the %s container DNS domain as gateway/bin/start.sh prints.\n"+
