@@ -33,14 +33,8 @@ func gw(ctx context.Context, args ...string) (string, error) {
 
 // CheckRunning fails with the remedy when mpd-gw is not running.
 func CheckRunning(ctx context.Context) error {
-	r, err := exec.Capture(ctx, exec.Cmd{Name: "container", Args: []string{"ls", "-q"}})
-	if err != nil {
-		return err
-	}
-	for _, line := range strings.Split(r.Stdout, "\n") {
-		if strings.TrimSpace(line) == Name {
-			return nil
-		}
+	if running(ctx, Name) {
+		return nil
 	}
 	return fmt.Errorf("the gateway container %s is not running — start it first:\n    ~/Developer/mpd-virt/gateway/bin/start.sh", Name)
 }
@@ -69,24 +63,113 @@ func RemovePeer(ctx context.Context, id vmid.ID) error {
 	return err
 }
 
-// Peers is the set of registered VM ids; nil when gw is not reachable.
-func Peers(ctx context.Context) map[string]bool {
-	out, err := gw(ctx, "peer", "list")
+// VMState is what gw knows of one VM.
+type VMState struct {
+	Peer    bool // registered: its tunnel is configured
+	Locked  bool // no traffic through gw either way
+	Proxied bool // TCP egress through mpd-proxy
+}
+
+// Status is every VM gw knows of, by id; nil when gw is not reachable.
+func Status(ctx context.Context) map[string]VMState {
+	out, err := gw(ctx, "status")
 	if err != nil {
 		return nil
 	}
-	return parsePeers(out)
+	return parseStatus(out)
 }
 
-// parsePeers reads `gw peer list`: one "NNN KEY" line per VM.
-func parsePeers(out string) map[string]bool {
-	set := map[string]bool{}
+// parseStatus reads `gw status`: one "NNN [peer] [locked] [proxied]" line
+// per VM.
+func parseStatus(out string) map[string]VMState {
+	m := map[string]VMState{}
 	for _, line := range strings.Split(out, "\n") {
-		if f := strings.Fields(line); len(f) > 0 {
-			set[f[0]] = true
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		var s VMState
+		for _, w := range f[1:] {
+			switch w {
+			case "peer":
+				s.Peer = true
+			case "locked":
+				s.Locked = true
+			case "proxied":
+				s.Proxied = true
+			}
+		}
+		m[f[0]] = s
+	}
+	return m
+}
+
+// Lock cuts VM id off at gw: no traffic through the tunnel either way.
+func Lock(ctx context.Context, id vmid.ID) error {
+	_, err := gw(ctx, "lock", id.String())
+	return err
+}
+
+// Unlock lifts a lock, whoever set it.
+func Unlock(ctx context.Context, id vmid.ID) error {
+	_, err := gw(ctx, "unlock", id.String())
+	return err
+}
+
+// Proxy sends VM id's TCP egress through mpd-proxy.
+func Proxy(ctx context.Context, id vmid.ID) error {
+	_, err := gw(ctx, "proxy", id.String())
+	return err
+}
+
+// Unproxy restores VM id's direct egress.
+func Unproxy(ctx context.Context, id vmid.ID) error {
+	_, err := gw(ctx, "unproxy", id.String())
+	return err
+}
+
+// Log is VM id's event log in gw.
+func Log(ctx context.Context, id vmid.ID) (string, error) {
+	return gw(ctx, "log", id.String())
+}
+
+// ProxyName is the optional mitmproxy container; ProxyAddr its fixed
+// address on mpdgw, where gw relays proxied VMs' connections.
+const (
+	ProxyName  = "mpd-proxy"
+	ProxyAddr  = "10.160.254.2"
+	proxyState = "mpd-proxy-state"
+)
+
+// CheckProxyRunning fails with the remedy unless mpd-proxy runs and holds
+// its fixed address, the one gw relays to.
+func CheckProxyRunning(ctx context.Context) error {
+	hint := fmt.Errorf("%s is not running — start it first:\n    ~/Developer/mpd-virt/proxy/bin/start.sh", ProxyName)
+	if !running(ctx, ProxyName) {
+		return hint
+	}
+	r, err := exec.Capture(ctx, exec.Cmd{Name: "container", Args: []string{"exec", ProxyName, "ip", "-o", "-4", "addr", "show", "to", ProxyAddr + "/32"}})
+	if err != nil {
+		return err
+	}
+	if r.Failed() || !strings.Contains(r.Stdout, ProxyAddr+"/") {
+		return fmt.Errorf("%s does not hold %s — restart it:\n    ~/Developer/mpd-virt/proxy/bin/start.sh --rebuild", ProxyName, ProxyAddr)
+	}
+	return nil
+}
+
+// running reports whether container name is running.
+func running(ctx context.Context, name string) bool {
+	r, err := exec.Capture(ctx, exec.Cmd{Name: "container", Args: []string{"ls", "-q"}})
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(r.Stdout, "\n") {
+		if strings.TrimSpace(line) == name {
+			return true
 		}
 	}
-	return set
+	return false
 }
 
 // CheckKey requires exactly a WireGuard key: base64 of 32 bytes.
@@ -108,16 +191,23 @@ var (
 	networks        = []string{"mpdgw", Network}
 )
 
-// Delete removes the gateway: its containers, then its volume (WireGuard key
-// and peers) and networks. Best-effort, each step reported; the images stay,
+// Delete removes the gateway: its containers (mpd-proxy too, when it
+// exists), then its volumes (WireGuard key, peers, logs) and networks. Best-effort, each step reported; the images stay,
 // so start.sh brings it back without a rebuild. Call it only once no VM is
 // left on mpdnet.
 func Delete(ctx context.Context) {
 	steps := [][]string{
 		append([]string{"delete", "--force", Name}, extraContainers...),
 		append([]string{"volume", "delete"}, volumes...),
-		append([]string{"network", "delete"}, networks...),
 	}
+	// mpd-proxy is optional: delete it only when it is there.
+	if r, err := exec.Capture(ctx, exec.Cmd{Name: "container", Args: []string{"inspect", ProxyName}}); err == nil && !r.Failed() && strings.Contains(r.Stdout, ProxyName) {
+		steps = append(steps, []string{"delete", "--force", ProxyName})
+	}
+	if r, err := exec.Capture(ctx, exec.Cmd{Name: "container", Args: []string{"volume", "inspect", proxyState}}); err == nil && !r.Failed() {
+		steps = append(steps, []string{"volume", "delete", proxyState})
+	}
+	steps = append(steps, append([]string{"network", "delete"}, networks...))
 	for _, args := range steps {
 		label := "container " + strings.Join(args, " ")
 		r, err := exec.Capture(ctx, exec.Cmd{Name: "container", Args: args})

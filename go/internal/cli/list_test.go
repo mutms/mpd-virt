@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutms/mpd-virt/go/internal/gw"
 	"github.com/mutms/mpd-virt/go/internal/registry"
 	"github.com/mutms/mpd-virt/go/internal/vm"
 	"github.com/mutms/mpd-virt/go/internal/vmid"
@@ -24,7 +25,8 @@ func mustID(t *testing.T, s string) vmid.ID {
 func TestRenderRow(t *testing.T) {
 	e := registry.Entry{ID: mustID(t, "150"), IP: "10.161.0.20"}
 
-	green := renderRow(e, "up", true, true)
+	reg := gw.VMState{Peer: true}
+	green := renderRow(e, "up", reg, true)
 	if !strings.HasPrefix(green, ansiGreen) || !strings.HasSuffix(green, ansiReset+"\n") {
 		t.Errorf("reachable registered row is not wrapped in green/reset: %q", green)
 	}
@@ -41,7 +43,7 @@ func TestRenderRow(t *testing.T) {
 		{"stopped but registered", "stopped", true, true},
 		{"down but registered", "down", true, true},
 	} {
-		if got := renderRow(e, tc.ssh, tc.onGW, tc.colour); strings.Contains(got, "\033[") {
+		if got := renderRow(e, tc.ssh, gw.VMState{Peer: tc.onGW}, tc.colour); strings.Contains(got, "\033[") {
 			t.Errorf("%s: row should be uncoloured, got %q", tc.name, got)
 		}
 	}
@@ -81,11 +83,28 @@ func TestEntryStateRunningFallsThroughToDial(t *testing.T) {
 // spaces.
 func TestRenderRowDescription(t *testing.T) {
 	e := registry.Entry{ID: mustID(t, "150"), IP: "10.161.0.20", Description: "moodle 5.0 plugins"}
-	if got := renderRow(e, "up", false, false); !strings.HasSuffix(got, "up       moodle 5.0 plugins\n") {
+	if got := renderRow(e, "up", gw.VMState{}, false); !strings.HasSuffix(got, "up       moodle 5.0 plugins\n") {
 		t.Errorf("row %q", got)
 	}
+	if got := renderRow(e, "up", gw.VMState{Proxied: true}, false); !strings.HasSuffix(got, "up       [proxied] moodle 5.0 plugins\n") {
+		t.Errorf("proxied row %q", got)
+	}
 	e.Description = ""
-	if got := renderRow(e, "up", false, false); !strings.HasSuffix(got, "up\n") {
+	if got := renderRow(e, "up", gw.VMState{}, false); !strings.HasSuffix(got, "up\n") {
 		t.Errorf("row %q", got)
+	}
+}
+
+// A locked VM reads "locked" in the SSH column whatever the probe said, and
+// is red, never green.
+func TestRenderRowLocked(t *testing.T) {
+	e := registry.Entry{ID: mustID(t, "150"), IP: "10.161.0.20"}
+	st := gw.VMState{Peer: true, Locked: true}
+	got := renderRow(e, "up", st, true)
+	if !strings.HasPrefix(got, ansiRed) || !strings.Contains(got, " locked") || strings.Contains(got, " up") {
+		t.Errorf("locked row %q", got)
+	}
+	if got := renderRow(e, "stopped", st, false); strings.Contains(got, "\033[") || !strings.Contains(got, " locked") {
+		t.Errorf("uncoloured locked row %q", got)
 	}
 }

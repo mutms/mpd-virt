@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 
+	"github.com/mutms/mpd-virt/go/internal/gw"
 	"github.com/mutms/mpd-virt/go/internal/registry"
 	"github.com/mutms/mpd-virt/go/internal/vmid"
 	"github.com/spf13/cobra"
@@ -29,6 +30,12 @@ func updateCmd() *cobra.Command {
 			}
 			e, err := registry.Load(id)
 			if err != nil {
+				return err
+			}
+			if err := gw.CheckRunning(cmd.Context()); err != nil {
+				return err
+			}
+			if err := refuseLocked(cmd.Context(), id); err != nil {
 				return err
 			}
 			t, err := vmTarget(cmd.Context(), id, e.IP)

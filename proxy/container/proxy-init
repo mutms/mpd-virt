@@ -1,0 +1,56 @@
+#!/bin/sh
+# Entrypoint of the mpd-proxy container. As root: the fixed address and a
+# firewall; then mitmweb runs as an unprivileged user with no capabilities,
+# so nothing it parses can change either.
+set -eu
+
+mpdgw=10.160.0.0/16
+addr=10.160.254.2
+
+# Interface by subnet, as in gw-init.
+iface=$(ip -o -4 addr show to $mpdgw | head -n1 | cut -d' ' -f2)
+if [ -z "$iface" ]; then
+    echo "proxy-init: needs the mpdgw network ($mpdgw)" >&2
+    exit 1
+fi
+echo 1 >/proc/sys/net/ipv6/conf/all/disable_ipv6
+ip addr replace $addr/16 dev "$iface"
+
+# In: the proxy from gw only, the web UI from the Mac only.
+# Out: anything but gw's networks (the Mac, gw, mpdnet, the VMs).
+nft -f - <<EOF
+flush ruleset
+table inet proxy {
+    chain input {
+        type filter hook input priority 0; policy drop;
+        iif lo accept
+        ct state established,related accept
+        meta l4proto icmp accept
+        ip saddr 10.160.254.1 ip daddr $addr tcp dport 8080 accept
+        ip saddr 10.160.0.1 ip daddr $addr tcp dport 8081 accept
+    }
+    chain output {
+        type filter hook output priority 0; policy accept;
+        oif lo accept
+        ct state established,related accept
+        ip daddr 10.160.0.0/14 drop
+    }
+}
+EOF
+
+mkdir -p /var/lib/mitm
+chown mitm:mitm /var/lib/mitm
+# The web UI's password, made once and kept on the volume:
+#   container exec mpd-proxy cat /var/lib/mitm/web-password
+pw=/var/lib/mitm/web-password
+if [ ! -s $pw ]; then
+    (umask 077 && head -c 18 /dev/urandom | base64 >$pw)
+fi
+chown root:root $pw
+chmod 0600 $pw
+exec setpriv --reuid=mitm --regid=mitm --clear-groups --inh-caps=-all \
+    --bounding-set=-all --no-new-privs -- \
+    env HOME=/var/lib/mitm mitmweb \
+    --set confdir=/var/lib/mitm --set web_password="$(cat $pw)" \
+    --mode regular@8080 --listen-host $addr \
+    --web-host $addr --web-port 8081 --no-web-open-browser

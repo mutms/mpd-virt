@@ -1,0 +1,29 @@
+# mpd-proxy: mitmproxy for VMs switched to `mpd-virt proxy`. Optional: gw
+# relays a proxied VM's TCP here as CONNECT requests; nothing else uses it.
+# Built and started by proxy/bin/start.sh, from proxy/ as the build context:
+#   container build -t mpd-proxy -f container/Containerfile .
+FROM debian:trixie-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        iproute2 nftables util-linux ca-certificates wget \
+    && rm -rf /var/lib/apt/lists/*
+
+# Upstream's standalone build, pinned with checksums — bump both together.
+ARG MITMPROXY_VERSION=12.3.1
+RUN set -eux; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+        arm64) a=aarch64; sha256=97a21d57b2288f7e293e63d3b11af34f394a8bbf760e6cf101ed1d57057a1f40 ;; \
+        amd64) a=x86_64; sha256=f7b4237f5702f6cd21357fe6e4680a7e905f8f9b816b872230d018ea696c34d5 ;; \
+        *) echo "unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    wget -qO /tmp/m.tgz "https://downloads.mitmproxy.org/${MITMPROXY_VERSION}/mitmproxy-${MITMPROXY_VERSION}-linux-${a}.tar.gz"; \
+    echo "$sha256  /tmp/m.tgz" | sha256sum -c --quiet; \
+    tar -C /usr/local/bin -xzf /tmp/m.tgz mitmweb mitmdump; \
+    rm /tmp/m.tgz; \
+    apt-get purge -y wget; \
+    useradd --system --home-dir /var/lib/mitm --shell /usr/sbin/nologin mitm
+
+COPY container/proxy-init /usr/local/sbin/proxy-init
+ENTRYPOINT ["/usr/local/sbin/proxy-init"]

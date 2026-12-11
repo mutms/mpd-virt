@@ -47,8 +47,11 @@ func CheckKey(key string) error {
 	return nil
 }
 
-func tunnelIP(id string) string { return "10.162.0." + id + "/32" }
-func subnet(id string) string   { return "10.163." + id + ".0/24" }
+// TunnelIP is VM id's tunnel address as a /32.
+func TunnelIP(id string) string { return "10.162.0." + id + "/32" }
+
+// Subnet is VM id's container subnet.
+func Subnet(id string) string { return "10.163." + id + ".0/24" }
 
 // List reads the registered peers, sorted by id.
 func List() ([]Peer, error) {
@@ -108,7 +111,7 @@ func Remove(id string) error {
 	if old, err := os.ReadFile(path); err == nil {
 		_ = run("wg", "set", "wg0", "peer", strings.TrimSpace(string(old)), "remove")
 	}
-	_ = run("ip", "route", "del", subnet(id), "dev", "wg0")
+	_ = run("ip", "route", "del", Subnet(id), "dev", "wg0")
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -132,10 +135,10 @@ func ApplyAll() error {
 // apply puts one peer on wg0 and routes its container subnet into the tunnel.
 // No endpoint: the VM dials in, and its keepalive keeps the path open.
 func apply(p Peer) error {
-	if err := run("wg", "set", "wg0", "peer", p.Key, "allowed-ips", tunnelIP(p.ID)+","+subnet(p.ID)); err != nil {
+	if err := run("wg", "set", "wg0", "peer", p.Key, "allowed-ips", TunnelIP(p.ID)+","+Subnet(p.ID)); err != nil {
 		return err
 	}
-	return run("ip", "route", "replace", subnet(p.ID), "dev", "wg0")
+	return run("ip", "route", "replace", Subnet(p.ID), "dev", "wg0")
 }
 
 // writeServers sends each VM's zone <NNN>.mpd.test to the VM's own dnsmasq

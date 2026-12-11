@@ -54,6 +54,18 @@ and stops with a pointer to `start.sh` if `mpd-gw` is not among them; it
 never builds, starts or configures the gateway itself (`uninstall` deletes
 it).
 
+## lock, proxy, log (done)
+
+- `lock`/`unlock`: gw drops a VM's tunnel traffic both ways (nft sets
+  from flag files on the volume). ssh over `mpdnet` stays.
+- `proxy`/`unproxy`: gw relays a VM's TCP to the optional `mpd-proxy`
+  (mitmproxy, `10.160.254.2`) as `CONNECT`; UDP dropped; fail closed.
+- `10.160.254.3`: reserved for future gateway management, off-limits to
+  VMs; contact locks the VM.
+- `log`: gw's per-VM event log.
+- Next: `proxy` pushes mitmproxy's CA into the VM's trust store, `unproxy`
+  removes it.
+
 ## mpd-virt gw, mpd-virt cert
 
 - `mpd-virt gw <command…>` (done): runs gw in `mpd-gw`, e.g.

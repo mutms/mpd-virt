@@ -57,7 +57,15 @@ System Keychain. Then `ssh mpd-141` lands where you work — follow
 [mpd's usage](https://github.com/mutms/mpd/blob/main/docs/usage.md) — and
 the portal is at `https://141.mpd.test/`.
 
-Verbs: `create start stop update remove list ca cert gw uninstall`.
+Verbs: `create start stop update remove list lock unlock proxy unproxy log
+ca cert gw uninstall`.
+
+Optional: to inspect a VM's traffic, start mitmproxy and send the VM
+through it with `mpd-virt proxy 141`:
+
+```bash
+proxy/bin/start.sh
+```
 `mpd-virt --help` for the surface, [AGENTS.md](AGENTS.md) for the details.
 
 ## Not on a Mac?

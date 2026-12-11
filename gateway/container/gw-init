@@ -29,9 +29,38 @@ ip route change $mpdnet dev "$netif" src 10.161.254.1
 # outrank it rather than delete it (podman's teardown expects it).
 ip route replace default via 10.160.0.1 dev "$gwif" metric 50
 
+# Reserved for future gateway management: off-limits to VMs. Every attempt
+# is dropped and its source address locked in the kernel at once; gw then
+# locks the whole VM and logs it. TCP 80 goes to gw's logger instead, so the
+# request is logged too.
+mgmt=10.160.254.3
+
 nft -f - <<EOF
 flush ruleset
 table inet gw {
+    # Filled by gw from its state volume: each VM's tunnel address and subnet.
+    set locked { type ipv4_addr; flags interval; }
+    set proxied { type ipv4_addr; flags interval; }
+    # Filled by the kernel.
+    set locked_src { type ipv4_addr; size 4096; flags dynamic; }
+    set hits { type ipv4_addr . inet_proto . inet_service; size 1024; flags dynamic,timeout; timeout 5m; }
+    set hits_other { type ipv4_addr . inet_proto; size 1024; flags dynamic,timeout; timeout 5m; }
+    set relay_conns { type ipv4_addr; size 4096; flags dynamic; }
+    chain pre {
+        type filter hook prerouting priority -150; policy accept;
+        iifname "wg0" ip daddr $mgmt tcp dport 80 ct state established accept
+        iifname "wg0" ip saddr @locked drop
+        iifname "wg0" ip saddr @locked_src drop
+        iifname "wg0" ip daddr $mgmt tcp dport 80 add @locked_src { ip saddr } accept
+        iifname "wg0" ip daddr $mgmt meta l4proto { tcp, udp } add @hits { ip saddr . meta l4proto . th dport } add @locked_src { ip saddr } drop
+        iifname "wg0" ip daddr $mgmt add @hits_other { ip saddr . meta l4proto } add @locked_src { ip saddr } drop
+        iifname "wg0" ip saddr @proxied ip daddr != 10.160.0.0/14 tcp flags syn ct state new add @relay_conns { ip saddr ct count over 128 } drop
+    }
+    chain redirect_in {
+        type nat hook prerouting priority dstnat;
+        iifname "wg0" ip daddr $mgmt tcp dport 80 redirect to :9080
+        iifname "wg0" ip saddr @proxied ip daddr != 10.160.0.0/14 meta l4proto tcp redirect to :9002
+    }
     chain input {
         type filter hook input priority 0; policy drop;
         iif lo accept
@@ -40,19 +69,27 @@ table inet gw {
         iifname "$netif" udp dport 51820 accept
         iifname "$gwif" ip saddr 10.160.0.1 meta l4proto { tcp, udp } th dport { 53, 80 } accept
         iifname "wg0" meta l4proto { tcp, udp } th dport 53 accept
+        iifname "wg0" ct status dnat tcp dport { 9002, 9080 } accept
     }
     chain forward {
         type filter hook forward priority 0; policy drop;
+        oifname "wg0" ip daddr @locked drop
         ct state established,related accept
         iifname "wg0" ip daddr 10.160.0.0/14 drop
+        iifname "wg0" ip saddr @proxied meta l4proto udp drop
         iifname "wg0" oifname "$gwif" accept
         iifname "$gwif" ip saddr 10.160.0.1 oifname "wg0" accept
+    }
+    chain output {
+        type filter hook output priority 0; policy accept;
+        oifname "wg0" ip daddr @locked drop
     }
 }
 table ip nat {
     chain post {
         type nat hook postrouting priority srcnat;
-        oifname "$gwif" masquerade
+        # Not to mpdgw itself: gw reaches mpd-proxy from its fixed .254.1.
+        oifname "$gwif" ip daddr != $mpdgw masquerade
     }
 }
 EOF

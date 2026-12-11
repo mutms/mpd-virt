@@ -15,7 +15,10 @@ built from `go/`, plus two images built from this repo:
 - `container/` — the `mpd-vm` image (`container/bin/build.sh`): Debian Trixie
   with systemd, mpd's packages, and mpd built at `/opt/mpd`.
 
-Nothing is published to a registry; both images are built on the Mac.
+- `proxy/` — optional: the `mpd-proxy` image (mitmproxy) and
+  `proxy/bin/start.sh`, for `mpd-virt proxy`.
+
+Nothing is published to a registry; the images are built on the Mac.
 
 The family: **mpd** runs inside each VM (projects, the dev stack, DNS,
 TLS); **mpd-virt** (this repo) is the host side, owns the root CA and the
@@ -38,7 +41,7 @@ deliberately does not resolve.
 
 | Network | Subnet | Members |
 |---|---|---|
-| `mpdgw` | `10.160.0.0/16`, NAT | the Mac `.0.1`, gw (`.254.1` fixed), `mpd-dummy` |
+| `mpdgw` | `10.160.0.0/16`, NAT | the Mac `.0.1`, gw (`.254.1` fixed), `mpd-dummy`, optional `mpd-proxy` (`.254.2` fixed) |
 | `mpdnet` | `10.161.0.0/16`, `--internal` | the Mac `.0.1`, gw (`.254.1` fixed), the VMs |
 | tunnel | `10.162.0.0/24`, WireGuard | gw `.1`, VM `NNN` at `.NNN` |
 | VM `NNN` | `10.163.<NNN>.0/24` | the VM's podman containers |
@@ -61,6 +64,10 @@ deliberately does not resolve.
   Mac's route with it; `mpd-dummy` (`debian:trixie`, `sleep infinity`) keeps
   `mpdgw` alive across gw restarts.
 
+- `10.160.254.3` is reserved for future gateway management and
+  off-limits to VMs. A VM that tries to reach it, on any port, is locked at once and the attempt
+  logged.
+
 What gw forwards and drops is in [`docs/security.md`](docs/security.md).
 
 ## Gateway
@@ -74,16 +81,53 @@ and the volume `mpd-gw-state` if missing, starts `mpd-dummy` and `mpd-gw`
 resolver once). It never runs `sudo` on macOS.
 
 `gw-init` (the entrypoint) applies everything on every start: `.254.1`
-addresses, sysctls, the nft ruleset, `wireguard-go wg0` (no kernel
+addresses, sysctls, the nft ruleset (static: gw only changes its sets), `wireguard-go wg0` (no kernel
 WireGuard on Apple) with its key on the volume, dnsmasq, then execs `gw`.
 
 `gw` (Go, `gateway/go`): with no arguments it applies the registered peers
 and serves a status page on `10.160.254.1:80`. Commands, run through
 `container exec mpd-gw gw …`: `version`, `pubkey`, `peer add NNN KEY`,
 `peer remove NNN`, `peer list`, `server add NAME IP`, `server remove NAME`,
-`server list`. A peer is a file in `/var/lib/gw/peers/` holding the VM's
+`server list`, `lock NNN`, `unlock NNN`, `proxy NNN`, `unproxy NNN`,
+`status`, `log NNN`. A peer is a file in `/var/lib/gw/peers/` holding the VM's
 key; applying it sets allowed-ips `10.162.0.<NNN>/32,10.163.<NNN>.0/24`,
 routes the subnet into `wg0` and rewrites dnsmasq's per-zone servers.
+
+Locked and proxied VMs are files in `/var/lib/gw/locked/` and
+`/var/lib/gw/proxied/`, mirrored into the nft sets `locked` and `proxied`
+(the VM's tunnel address and subnet) on every change and every start.
+`peer remove` clears both. Each VM has an event log,
+`/var/lib/gw/log/<NNN>.log` (registration, locks and why, proxy changes;
+1 MiB, one rotated copy), kept until `uninstall`.
+
+- **Lock**: the VM's tunnel traffic is dropped both ways — egress, DNS,
+  the proxy relay, and the Mac's connections to its subnet. The VM keeps
+  running; `ssh mpd-<NNN>` goes over `mpdnet`, not through gw, and still
+  works.
+- **Proxy**: the VM's outgoing TCP (outside `10.160.0.0/14`) is redirected
+  to gw's relay (`10.162.0.1:9002`), which reads the original destination
+  and opens `CONNECT ip:port` on `mpd-proxy` (`10.160.254.2:8080`). Its UDP
+  is dropped, except DNS to gw. No proxy, no connection: never direct.
+  At most 128 relayed connections per source address.
+- **Reserved address**: every packet from a VM to `10.160.254.3` is
+  dropped and its source address locked in the kernel at once; gw locks
+  the whole VM within a second and logs protocol and port. TCP 80 is
+  redirected to gw's logger (`10.162.0.1:9080`), which logs the request
+  line and Host as well, then closes without an answer.
+
+## mpd-proxy
+
+Optional; nothing but `mpd-virt proxy` needs it. `proxy/bin/start.sh` builds
+`mpd-proxy` if missing (`--rebuild` to force): debian trixie-slim with
+mitmproxy's standalone build, pinned by version and SHA-256. It runs on
+`mpdgw` only, with the volume `mpd-proxy-state` (mitmproxy's CA, the web
+password). `proxy-init` adds `10.160.254.2`, a firewall (in: `:8080` from gw
+`.254.1`, `:8081` from the Mac; out: nothing in `10.160.0.0/14`), then runs
+`mitmweb` as the unprivileged `mitm` user with no capabilities. mitmweb is at
+`http://10.160.254.2:8081/`; its password:
+`container exec mpd-proxy cat /var/lib/mitm/web-password`.
+Until the VM trusts mitmproxy's CA (planned for `proxy`), HTTPS clients in
+a proxied VM fail verification.
 
 gw's dnsmasq answers all of `mpd.test` itself (never forwarded: the Mac
 would send it straight back). VM zones go to the VM; other names come from
@@ -97,15 +141,18 @@ NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 | Verb | Args | Role |
 |---|---|---|
 | `create <NNN> [description]` | `--image= --memory= --cpus=` | Stops unless `mpd-gw` runs and the image exists. Adds missing ssh-config blocks first (so `ssh mpd-<NNN>` works if a later step fails), then runs `mpd-<NNN>` from `mpd-vm` (default) on `mpdnet` with `--dns-domain mpdvm.test`, `--memory 12g --cpus 8` by default. Over `container exec`: the dev user (passwordless sudo, `~/.ssh/mpd_key.pub`), `/opt/mpd` and `/var/lib/mpd` handed to it, `/etc/mpd/gw.json` (gw's key — this makes the VM managed for mpd), the VM's WireGuard key, then `gw peer add` — before `mpd --vm-setup`, which needs the tunnel. Then over SSH: pins the host key, pushes the per-VM CA, assets, installers, env, OCI mirror, runs `mpd --vm-setup`, writes the registry, and checks DNS, CA trust and the `exttests` site through gw. |
-| `start <NNN>` | — | Starts the VM (a no-op if running), records its address, refreshes env and authorized keys, re-runs `gw peer add` and restarts `wg-quick@wg0` — so after a gw restart, `start` reconnects a running VM at once — then checks as `create` does. |
+| `start <NNN>` | — | Refuses a locked VM. Starts the VM (a no-op if running), records its address, refreshes env and authorized keys, re-runs `gw peer add` and restarts `wg-quick@wg0` — so after a gw restart, `start` reconnects a running VM at once — then checks as `create` does. |
 | `stop <NNN>` | — | `sudo systemctl poweroff` in the guest and waits until the container is stopped; `container stop --time 30` if the guest is unreachable. Stays registered with gw. |
-| `update <NNN>` | — | Refreshes assets, installers, env, OCI mirror, authorized keys; runs mpd's bootstrap step 20 from GitHub and `mpd --vm-upgrade`; reconnects to gw and checks. |
+| `update <NNN>` | — | Refuses a locked VM. Refreshes assets, installers, env, OCI mirror, authorized keys; runs mpd's bootstrap step 20 from GitHub and `mpd --vm-upgrade`; reconnects to gw and checks. |
 | `remove <NNN>` | `--yes` | `gw peer remove`, stops and deletes the container, deletes `~/.mpd-virt/<NNN>/` and the VM's pinned host key. Keeps the root CA. |
-| `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe and their description. Green when up and registered with gw. |
+| `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe and their description. Green when up and registered with gw; red, with `locked` in the SSH column, when locked; `[proxied]` before the description. |
+| `lock <NNN>` / `unlock <NNN>` | — | Cuts the VM's traffic through gw both ways, or lifts that (whoever locked it). `start` and `update` refuse a locked VM. |
+| `proxy <NNN>` / `unproxy <NNN>` | — | Sends the VM's outgoing TCP through `mpd-proxy` (it must be running), or back direct. |
+| `log <NNN>` | — | Prints the VM's event log from gw. |
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
 | `cert <name>…` | — | A certificate for a LAN server (names under `mpd.test`, outside VM zones) from the root CA: `~/.mpd-virt/certs/<name>.pem` and `<name>-key.pem`. A new key every run; installing it is yours. |
 | `gw <command…>` | — | Runs `gw <command…>` in `mpd-gw`, e.g. `mpd-virt gw server add git.mpd.test 10.1.10.101`, `gw server list`, `gw peer list`. |
-| `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does and the gateway (`mpd-gw`, `mpd-dummy`, `mpd-gw-state`, the networks; images stay), wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `assets/`, `installers/`), leaves `~/.ssh/config` as is, lists the follow-ups (Keychain, `/etc/resolver/mpd.test`, the `mpdvm.test` container DNS domain, `container image prune`, binary). |
+| `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does and the gateway (`mpd-gw`, `mpd-dummy`, `mpd-gw-state`, `mpd-proxy` and `mpd-proxy-state` when present, the networks; images stay), wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `assets/`, `installers/`), leaves `~/.ssh/config` as is, lists the follow-ups (Keychain, `/etc/resolver/mpd.test`, the `mpdvm.test` container DNS domain, `container image prune`, binary). |
 
 After `create`, the Mac trusts the root CA once:
 `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/.mpd-virt/conf/caroot/rootCA.pem`
@@ -274,7 +321,10 @@ podman, to develop mpd-virt and gw without a Mac:
 - `go/internal/vmid/` — id parsing and everything derived from `NNN`
 - `go/internal/exec/` — the ONLY package that runs external commands
   (allow-listed)
-- `gateway/` — gw: `go/` (module), `container/` (Containerfile, `gw-init`),
+- `gateway/` — gw: `go/` (module: `peers`, `servers`, `vmstate` locks and
+  proxies, `vmlog`, `relay`, `mgmt`), `container/` (Containerfile,
+  `gw-init`), `bin/start.sh`
+- `proxy/` — mpd-proxy: `container/` (Containerfile, `proxy-init`),
   `bin/start.sh`
 - `container/` — the `mpd-vm` image
 - `dev/` — the Linux emulation
@@ -294,7 +344,9 @@ podman, to develop mpd-virt and gw without a Mac:
 ## Validation
 
 - `make build test vet fmt-check lint-shell`
+- `make test vet` cover gw's module (`gateway/go`) too.
 - End to end (Mac, or the Linux emulation): `gateway/bin/start.sh`,
   `container/bin/build.sh`, `mpd-virt create <NNN>`, then `list`, `stop`,
-  `start`, `remove`.
+  `start`, `lock`/`unlock`, `remove`; with `proxy/bin/start.sh`,
+  `proxy`/`unproxy`.
 - Keep changes scoped; update the owning doc when behavior moves.

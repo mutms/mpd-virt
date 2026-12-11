@@ -25,9 +25,19 @@ func TestCheckKey(t *testing.T) {
 	}
 }
 
-func TestParsePeers(t *testing.T) {
-	got := parsePeers("150 6NB6/mPLDnwJZIrYASFuEgJWmDqEzQZkbwqiR2JbYUM=\n\n152 6NB6/mPLDnwJZIrYASFuEgJWmDqEzQZkbwqiR2JbYUM=\n")
-	if len(got) != 2 || !got["150"] || !got["152"] {
-		t.Errorf("parsePeers = %v, want {150,152}", got)
+func TestParseStatus(t *testing.T) {
+	got := parseStatus("150 peer\n\n152 peer locked proxied\n160 locked\n")
+	want := map[string]VMState{
+		"150": {Peer: true},
+		"152": {Peer: true, Locked: true, Proxied: true},
+		"160": {Locked: true},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("parseStatus = %v", got)
+	}
+	for id, w := range want {
+		if got[id] != w {
+			t.Errorf("%s: %+v, want %+v", id, got[id], w)
+		}
 	}
 }

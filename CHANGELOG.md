@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `lock` and `unlock` cut a VM off at the gateway, in and out.
+- `proxy` and `unproxy` send a VM's traffic through mitmproxy
+  (optional, `proxy/bin/start.sh`).
+- `log` shows a VM's gateway log.
+- `list` shows locked and proxied VMs.
+- `10.160.254.3` is reserved for future gateway management; VMs that try
+  to reach it are locked.
+
+### Fixed
+
+- The gateway image builds again (Go checksums).
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

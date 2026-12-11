@@ -6,7 +6,8 @@ The Mac is the trust origin; VMs are disposable.
 |---|---|---|
 | mpd root CA private key | Mac (`~/.mpd-virt/conf/caroot/`) | Can sign `*.mpd.test` certs (name-constrained) |
 | SSH private key | Mac (`~/.ssh/`) | Root in any mpd VM (the dev user has passwordless sudo) |
-| gw state | volume `mpd-gw-state` | gw's WireGuard key and the VM peer list |
+| gw state | volume `mpd-gw-state` | gw's WireGuard key, the VM peer list, locks, proxies and VM logs |
+| mpd-proxy state | volume `mpd-proxy-state` (optional) | mitmproxy's CA key, the mitmweb password |
 
 A Mac compromise gives you everything.
 
@@ -33,7 +34,38 @@ VMs sit on `mpdnet`, an internal network: no route out but through
 - Only the Mac (`10.160.0.1`) may open connections into a tunnel, to reach
   project URLs, databases and services in `10.163.<NNN>.0/24`.
 - gw itself accepts WireGuard on `mpdnet`, DNS from tunnels, and DNS + HTTP
-  from the Mac only.
+  from the Mac only. Its relay and logger (below) take only connections
+  its own rules redirected there; a direct connection is dropped.
+- `10.160.254.3` is reserved for future gateway management. A VM that
+  tries to reach it is locked at once and the attempt logged
+  (`mpd-virt log <NNN>`); unlock is manual.
+
+### Lock
+
+`mpd-virt lock` (or the reserved-address rule) drops the VM's tunnel
+traffic in gw before connection tracking can let anything through: no
+egress, no DNS, no relay, and no connection from the Mac to its subnet.
+gw keeps the lock across restarts. It is a network cut at gw only: the VM
+keeps running, and what does not pass through gw stays — ssh from the Mac
+over `mpdnet`, kept on purpose for a look inside, and the VM's link to the
+Mac's own `mpdnet` address (below).
+
+### Proxy
+
+`mpd-virt proxy` sends a VM's outgoing TCP through mitmproxy, which is
+not trusted: it parses whatever the VM sends. So it runs in its own
+container, `mpd-proxy`, and only ever receives `CONNECT ip:port` from gw's
+relay; it has no path to the tunnel, the VMs or gw's state. The relay
+refuses destinations in `10.160.0.0/14`, as the forward rules do. Inside
+`mpd-proxy` the firewall is set as root, then mitmweb runs as an
+unprivileged user with no capabilities, so it cannot change it: in, only
+gw (`:8080`) and the Mac (`:8081`, password on the volume); out, nothing
+in `10.160.0.0/14` — no more reach than a VM has through gw. If mpd-proxy
+is down, a proxied VM's connections fail rather than go direct; its UDP
+(other than DNS to gw) is dropped while proxied. gw trusts whatever holds
+`10.160.254.2`; only containers you run can be on `mpdgw`, and `proxy`
+checks that `mpd-proxy` holds it. mitmproxy's CA has no name constraints:
+it is for a proxied VM only, never for the Mac.
 
 Inside each VM, mpd's firewall restricts the VM's link to ssh from the Mac
 and WireGuard to gw. That rule lives in the VM, so a VM with root can
@@ -80,9 +112,10 @@ keep your other keys off it: that is what the separate agent is for.
 
 ## Supply chain
 
-Nothing is pulled from a registry but `debian:trixie`. Both images are built
+Nothing is pulled from a registry but `debian:trixie`. The images are built
 on the Mac: `mpd-gw` from `gateway/` (Go pinned by version and SHA-256 in
-its Containerfile), `mpd-vm` from `container/` with mpd copied from the
+its Containerfile), the optional `mpd-proxy` from `proxy/` (mitmproxy's
+standalone build, pinned the same way), `mpd-vm` from `container/` with mpd copied from the
 sibling `../mpd` checkout, or cloned from `mutms/mpd` main without one.
 `update` runs mpd's bootstrap step 20 from GitHub (`bootstrapRef` in
 `internal/cli/setup.go`, tracking `main` while mpd is in active

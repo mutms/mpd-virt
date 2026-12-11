@@ -19,6 +19,8 @@ func gwCmd() *cobra.Command {
 			"  server remove NAME\n" +
 			"  server list\n" +
 			"  peer list             VMs registered with gw\n" +
+			"  status                NNN [peer] [locked] [proxied], one line per VM\n" +
+			"  log NNN               a VM's event log (also `mpd-virt log NNN`)\n" +
 			"  pubkey, version",
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {

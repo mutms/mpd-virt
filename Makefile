@@ -1,6 +1,8 @@
 # mpd-virt is a single Go binary, built from go/ into bin/mpd-virt and
 # installed to $(HOME)/.local/bin/mpd-virt.
 GO_DIR := $(CURDIR)/go
+# gw's own module, built into the mpd-gw image; tested and vetted here too.
+GW_DIR := $(CURDIR)/gateway/go
 
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
@@ -43,17 +45,20 @@ uninstall:
 
 test:
 	cd $(GO_DIR) && go test ./...
+	cd $(GW_DIR) && go test ./...
 
 vet:
 	cd $(GO_DIR) && go vet ./...
+	cd $(GW_DIR) && GOOS=linux go vet ./...
 
 # Apply canonical Go formatting.
 fmt:
 	cd $(GO_DIR) && gofmt -w .
+	cd $(GW_DIR) && gofmt -w .
 
 # Fail if anything is not gofmt-clean (for CI / pre-commit).
 fmt-check:
-	@out=$$(cd $(GO_DIR) && gofmt -l .); \
+	@out=$$(cd $(GO_DIR) && gofmt -l . && cd $(GW_DIR) && gofmt -l .); \
 	if [ -n "$$out" ]; then echo "not gofmt-clean:"; echo "$$out"; exit 1; fi
 	@echo "gofmt clean"
 
@@ -62,7 +67,7 @@ tidy:
 
 # Shell scripts this repo ships: the installer and container entrypoints.
 # Identified by content, since some are extensionless.
-SHELL_FILES = $$(find scripts container dev gateway -type f -exec file --mime-type {} + 2>/dev/null | grep x-shellscript | cut -d: -f1)
+SHELL_FILES = $$(find scripts container dev gateway proxy -type f -exec file --mime-type {} + 2>/dev/null | grep x-shellscript | cut -d: -f1)
 
 lint-shell:
 	@shellcheck -S warning $(SHELL_FILES) && echo "shellcheck clean"

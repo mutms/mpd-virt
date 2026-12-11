@@ -60,6 +60,9 @@ func startCmd() *cobra.Command {
 			if err := gw.CheckRunning(ctx); err != nil {
 				return err
 			}
+			if err := refuseLocked(ctx, id); err != nil {
+				return err
+			}
 			ip, err := vm.Start(ctx, cmd.OutOrStdout(), id)
 			if err != nil {
 				return err
