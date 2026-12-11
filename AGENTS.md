@@ -168,7 +168,7 @@ NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 | `stop <NNN>` | — | `sudo systemctl poweroff` in the guest and waits until the container is stopped; `container stop --time 30` if the guest is unreachable. Stays registered with gw. |
 | `update <NNN>` | — | Refuses a locked VM. Refreshes assets, installers, env, OCI mirror, authorized keys; runs mpd's bootstrap step 20 from GitHub and `mpd --vm-upgrade`; reconnects to gw and checks. |
 | `remove <NNN>` | `--yes` | `gw peer remove`, stops and deletes the container, deletes `~/.mpd-virt/<NNN>/` and the VM's pinned host key. Keeps the root CA. |
-| `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe and their description. Green when up and registered with gw; red, with `locked` in the SSH column, when locked; `[proxied]` before the description. |
+| `list` (`ls`) | `--json` | Registered VMs: STATUS is the container's state (`up`, `down`, `missing`), then `[locked]` and `[proxied]` from gw; and the description. Green when up and registered with gw; red when locked. |
 | `lock <NNN>` / `unlock <NNN>` | — | Cuts the VM's traffic through gw both ways, or lifts that (whoever locked it). `start` and `update` refuse a locked VM. |
 | `proxy <NNN>` / `unproxy <NNN>` | — | Sends the VM's outgoing TCP through `mpd-proxy` (it must be running) and trusts mitmproxy's CA in the VM, or back direct and drops that trust. |
 | `log <NNN>` | — | Prints the VM's event log from gw. |
