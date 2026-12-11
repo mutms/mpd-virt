@@ -21,8 +21,8 @@ func proxyCmd() *cobra.Command {
 			"VM's connections fail rather than go direct. Start it first with\n" +
 			"proxy/bin/start.sh.\n\n" +
 			"The VM trusts mitmproxy's CA in its system store while proxied\n" +
-			"(" + proxyCAPath + "); `unproxy` removes it. Node.js reads its own\n" +
-			"store: set NODE_EXTRA_CA_CERTS to that file in ~/.mpd-virt/vm.env.",
+			"(" + proxyCAPath + "); `unproxy` removes it. Node.js follows through\n" +
+			"NODE_EXTRA_CA_CERTS, which the mpd-vm image sets for every ssh login.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := gw.CheckProxyRunning(cmd.Context()); err != nil {

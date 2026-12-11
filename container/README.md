@@ -25,3 +25,6 @@ fresh VM.
 - No ssh host keys in the image: each VM generates its own on first boot.
 - `/dev/shm` is remounted at half the VM's memory by an fstab line; the
   runtime mounts it at 64M.
+- `/etc/environment` sets `NODE_EXTRA_CA_CERTS` to the system CA bundle,
+  so Node.js trusts what the VM trusts (mpd's CA; mitmproxy's while
+  proxied) in every ssh login.

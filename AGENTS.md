@@ -123,7 +123,9 @@ mitmproxy's standalone build, pinned by version and SHA-256. It runs on
 `mpdgw` only, with the volume `mpd-proxy-state` (mitmproxy's CA, the web
 password). `proxy-init` adds `10.160.254.2`, a firewall (in: `:8080` from gw
 `.254.1`, `:8081` from the Mac; out: nothing in `10.160.0.0/14`), then runs
-`mitmweb` as the unprivileged `mitm` user with no capabilities. mitmweb is at
+`mitmweb` as the unprivileged `mitm` user with no capabilities.
+`anthropic.com`, `claude.com` and `claude.ai` (and their subdomains) pass
+through undecrypted, matched by TLS SNI: they carry the Claude login token. mitmweb is at
 `http://10.160.254.2:8081/`; its password:
 `container exec mpd-proxy cat /var/lib/mitm/web-password`.
 While a VM is proxied it trusts mitmproxy's CA in its system store,
@@ -131,7 +133,8 @@ While a VM is proxied it trusts mitmproxy's CA in its system store,
 `proxy` pushes it, `unproxy` removes it, and `start`/`update` converge it
 to gw's switch (a VM that was off gets it then). mpd-virt accepts exactly
 one CA certificate from `mpd-proxy`, nothing else. Node.js keeps its own
-store: put `NODE_EXTRA_CA_CERTS` to that path in `vm.env`.
+store; the image's `/etc/environment` points `NODE_EXTRA_CA_CERTS` at the
+system bundle for every ssh login.
 
 gw's dnsmasq answers all of `mpd.test` itself (never forwarded: the Mac
 would send it straight back). VM zones go to the VM; other names come from
