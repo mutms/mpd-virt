@@ -91,6 +91,7 @@ func startCmd() *cobra.Command {
 			// pushed by create and update; env and keys are cheap.
 			syncEnv(ctx, t, id.String())
 			syncAuthorizedKeys(ctx, t, e, id.String())
+			proxyCAOnStart(ctx, t, id)
 			if err := connectGW(ctx, t, id); err != nil {
 				return err
 			}

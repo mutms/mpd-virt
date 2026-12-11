@@ -65,7 +65,9 @@ is down, a proxied VM's connections fail rather than go direct; its UDP
 (other than DNS to gw) is dropped while proxied. gw trusts whatever holds
 `10.160.254.2`; only containers you run can be on `mpdgw`, and `proxy`
 checks that `mpd-proxy` holds it. mitmproxy's CA has no name constraints:
-it is for a proxied VM only, never for the Mac.
+a proxied VM trusts it in its system store while proxied (mpd-virt passes
+exactly one CA certificate from `mpd-proxy`, never anything else, and
+`unproxy` removes it); the Mac never trusts it.
 
 Inside each VM, mpd's firewall restricts the VM's link to ssh from the Mac
 and WireGuard to gw. That rule lives in the VM, so a VM with root can

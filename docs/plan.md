@@ -63,8 +63,8 @@ it).
 - `10.160.254.3`: reserved for future gateway management, off-limits to
   VMs; contact locks the VM.
 - `log`: gw's per-VM event log.
-- Next: `proxy` pushes mitmproxy's CA into the VM's trust store, `unproxy`
-  removes it.
+- `proxy` trusts mitmproxy's CA in the VM's system store, `unproxy`
+  removes it; `start`/`update` converge.
 
 ## mpd-virt gw, mpd-virt cert
 

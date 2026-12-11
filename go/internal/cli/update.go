@@ -51,6 +51,7 @@ func updateCmd() *cobra.Command {
 			syncAssets(cmd.Context(), t, id.String())
 			syncInstallers(cmd.Context(), t, id.String())
 			syncEnv(cmd.Context(), t, id.String())
+			proxyCAOnStart(cmd.Context(), t, id)
 			syncOCIMirror(cmd.Context(), t, id.String())
 			syncAuthorizedKeys(cmd.Context(), t, e, id.String())
 

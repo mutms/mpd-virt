@@ -1,8 +1,16 @@
 package gw
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The wg0 public key is the one VM-controlled string handed to gw —
@@ -38,6 +46,50 @@ func TestParseStatus(t *testing.T) {
 	for id, w := range want {
 		if got[id] != w {
 			t.Errorf("%s: %+v, want %+v", id, got[id], w)
+		}
+	}
+}
+
+func testCert(t *testing.T, isCA bool) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "mitmproxy"},
+		NotBefore:             time.Now(),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  isCA,
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
+// mpd-proxy is untrusted: only exactly one CA certificate may pass.
+func TestCheckCACert(t *testing.T) {
+	ca := testCert(t, true)
+	got, err := CheckCACert(append(ca, '\n'))
+	if err != nil || string(got) != string(ca) {
+		t.Fatalf("valid CA refused: %v", err)
+	}
+	keyBlock := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("x")})
+	for name, bad := range map[string][]byte{
+		"empty":       nil,
+		"leaf":        testCert(t, false),
+		"two certs":   append(append([]byte{}, ca...), ca...),
+		"cert + key":  append(append([]byte{}, ca...), keyBlock...),
+		"key only":    keyBlock,
+		"trailing sh": append(append([]byte{}, ca...), "rm -rf /\n"...),
+		"garbage":     []byte("hello"),
+	} {
+		if _, err := CheckCACert(bad); err == nil {
+			t.Errorf("%s accepted", name)
 		}
 	}
 }

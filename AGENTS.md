@@ -126,8 +126,12 @@ password). `proxy-init` adds `10.160.254.2`, a firewall (in: `:8080` from gw
 `mitmweb` as the unprivileged `mitm` user with no capabilities. mitmweb is at
 `http://10.160.254.2:8081/`; its password:
 `container exec mpd-proxy cat /var/lib/mitm/web-password`.
-Until the VM trusts mitmproxy's CA (planned for `proxy`), HTTPS clients in
-a proxied VM fail verification.
+While a VM is proxied it trusts mitmproxy's CA in its system store,
+`/usr/local/share/ca-certificates/mpd-proxy.crt` (apt, curl, git, PHP, Go):
+`proxy` pushes it, `unproxy` removes it, and `start`/`update` converge it
+to gw's switch (a VM that was off gets it then). mpd-virt accepts exactly
+one CA certificate from `mpd-proxy`, nothing else. Node.js keeps its own
+store: put `NODE_EXTRA_CA_CERTS` to that path in `vm.env`.
 
 gw's dnsmasq answers all of `mpd.test` itself (never forwarded: the Mac
 would send it straight back). VM zones go to the VM; other names come from
@@ -147,7 +151,7 @@ NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 | `remove <NNN>` | `--yes` | `gw peer remove`, stops and deletes the container, deletes `~/.mpd-virt/<NNN>/` and the VM's pinned host key. Keeps the root CA. |
 | `list` (`ls`) | `--json` | Registered VMs with a live `:22` probe and their description. Green when up and registered with gw; red, with `locked` in the SSH column, when locked; `[proxied]` before the description. |
 | `lock <NNN>` / `unlock <NNN>` | — | Cuts the VM's traffic through gw both ways, or lifts that (whoever locked it). `start` and `update` refuse a locked VM. |
-| `proxy <NNN>` / `unproxy <NNN>` | — | Sends the VM's outgoing TCP through `mpd-proxy` (it must be running), or back direct. |
+| `proxy <NNN>` / `unproxy <NNN>` | — | Sends the VM's outgoing TCP through `mpd-proxy` (it must be running) and trusts mitmproxy's CA in the VM, or back direct and drops that trust. |
 | `log <NNN>` | — | Prints the VM's event log from gw. |
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
 | `cert <name>…` | — | A certificate for a LAN server (names under `mpd.test`, outside VM zones) from the root CA: `~/.mpd-virt/certs/<name>.pem` and `<name>-key.pem`. A new key every run; installing it is yours. |

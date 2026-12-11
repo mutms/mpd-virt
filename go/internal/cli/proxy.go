@@ -19,13 +19,21 @@ func proxyCmd() *cobra.Command {
 			"at http://" + gw.ProxyAddr + ":8081/. Outgoing UDP other than DNS to gw is\n" +
 			"dropped meanwhile, so HTTP/3 falls back to TCP. When mpd-proxy is down the\n" +
 			"VM's connections fail rather than go direct. Start it first with\n" +
-			"proxy/bin/start.sh.",
+			"proxy/bin/start.sh.\n\n" +
+			"The VM trusts mitmproxy's CA in its system store while proxied\n" +
+			"(" + proxyCAPath + "); `unproxy` removes it. Node.js reads its own\n" +
+			"store: set NODE_EXTRA_CA_CERTS to that file in ~/.mpd-virt/vm.env.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := gw.CheckProxyRunning(cmd.Context()); err != nil {
 				return err
 			}
-			return gwSwitch(gw.Proxy, "proxied — flows at http://"+gw.ProxyAddr+":8081/, `mpd-virt unproxy %s` to undo")(cmd, args)
+			if err := gwSwitch(gw.Proxy, "proxied — flows at http://"+gw.ProxyAddr+":8081/, `mpd-virt unproxy %s` to undo")(cmd, args); err != nil {
+				return err
+			}
+			id, _ := vmid.Parse(args[0])
+			proxyCAForVM(cmd.Context(), id, true)
+			return nil
 		},
 	}
 }
@@ -33,9 +41,16 @@ func proxyCmd() *cobra.Command {
 func unproxyCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "unproxy <NNN>",
-		Short: "Send a VM's traffic direct again",
+		Short: "Send a VM's traffic direct again, and stop trusting mitmproxy's CA",
 		Args:  cobra.ExactArgs(1),
-		RunE:  gwSwitch(gw.Unproxy, "unproxied"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := gwSwitch(gw.Unproxy, "unproxied")(cmd, args); err != nil {
+				return err
+			}
+			id, _ := vmid.Parse(args[0])
+			proxyCAForVM(cmd.Context(), id, false)
+			return nil
+		},
 	}
 }
 

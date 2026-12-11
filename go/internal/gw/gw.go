@@ -6,7 +6,9 @@ package gw
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/base64"
+	"encoding/pem"
 	"fmt"
 	"strings"
 
@@ -156,6 +158,44 @@ func CheckProxyRunning(ctx context.Context) error {
 		return fmt.Errorf("%s does not hold %s — restart it:\n    ~/Developer/mpd-virt/proxy/bin/start.sh --rebuild", ProxyName, ProxyAddr)
 	}
 	return nil
+}
+
+// proxyCAFile is mitmproxy's CA certificate in mpd-proxy (its key sits
+// beside it and is never read).
+const proxyCAFile = "/var/lib/mitm/mitmproxy-ca-cert.pem"
+
+// ProxyCA is mitmproxy's CA certificate, re-encoded from the one parsed
+// certificate: mpd-proxy is not trusted, so nothing but exactly one CA
+// certificate passes into a VM's trust store.
+func ProxyCA(ctx context.Context) ([]byte, error) {
+	r, err := exec.Capture(ctx, exec.Cmd{Name: "container", Args: []string{"exec", ProxyName, "cat", proxyCAFile}})
+	if err != nil {
+		return nil, err
+	}
+	if r.Failed() {
+		return nil, fmt.Errorf("reading %s's CA: %s", ProxyName, strings.TrimSpace(r.Stderr+r.Stdout))
+	}
+	return CheckCACert([]byte(r.Stdout))
+}
+
+// CheckCACert accepts exactly one PEM CERTIFICATE block (nothing else in the
+// input) holding a CA certificate, and returns it re-encoded.
+func CheckCACert(in []byte) ([]byte, error) {
+	block, rest := pem.Decode(in)
+	if block == nil || block.Type != "CERTIFICATE" {
+		return nil, fmt.Errorf("not a PEM certificate")
+	}
+	if strings.TrimSpace(string(rest)) != "" {
+		return nil, fmt.Errorf("more than one PEM block")
+	}
+	c, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	if !c.IsCA || !c.BasicConstraintsValid {
+		return nil, fmt.Errorf("not a CA certificate")
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw}), nil
 }
 
 // running reports whether container name is running.
