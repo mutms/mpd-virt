@@ -23,7 +23,8 @@ LDFLAGS := -X main.version=$(VERSION)
 build:
 	@mkdir -p bin
 	cd $(GO_DIR) && go build -ldflags "$(LDFLAGS)" -o $(CURDIR)/bin/mpd-virt ./cmd/mpd-virt
-	@echo "Native binary: bin/mpd-virt"
+	cd $(GO_DIR) && go build -ldflags "$(LDFLAGS)" -o $(CURDIR)/bin/mpd-llm ./cmd/mpd-llm
+	@echo "Native binaries: bin/mpd-virt bin/mpd-llm"
 
 # Self-contained binary for GitHub releases: macOS arm64. The version is
 # part of the file name, so dist/ is cleared first — otherwise binaries of
@@ -33,6 +34,7 @@ build:
 build-static:
 	rm -rf $(CURDIR)/dist
 	cd $(GO_DIR) && CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(CURDIR)/dist/mpd-virt-$(VERSION)-macos-arm64 ./cmd/mpd-virt
+	cd $(GO_DIR) && CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(CURDIR)/dist/mpd-llm-$(VERSION)-macos-arm64 ./cmd/mpd-llm
 
 install: build
 	@mkdir -p "$(BINDIR)"
