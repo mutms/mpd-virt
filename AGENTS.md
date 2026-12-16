@@ -171,9 +171,10 @@ that port. It forwards to `http://127.0.0.1:11234` (`--upstream`):
 - only `GET /health`, `GET /v1/models`, `POST /v1/chat/completions`,
   `POST /v1/completions` — exact paths; anything else gets 403, a wrong
   method 405; only from `10.161.0.0/16`; bodies up to 16 MiB;
-- the VM's `Authorization` is dropped and `Bearer <key>` from
-  `~/.mpd-virt/llm-token` (`--token-file`, one line, 0600) added: the key
-  stays on the Mac. No token file, no start;
+- with `~/.mpd-virt/llm-token` (one line, 0600), `Authorization: Bearer
+  <key>` replaces whatever the VM sent, so the key stays on the Mac; without
+  it, requests pass through as they are. `--token-file` names another file,
+  which must then exist;
 - one log line per request on stderr: the VM (`mpd-<NNN>` from the
   registry's `ip`, else the address), method, path, `model=` and `stream=`
   from a POST body, status, time, response size; refused requests start
@@ -285,7 +286,7 @@ the VM with lives outside the block and is never touched.
 ├── assets/                      OPTIONAL: your tools and dotfiles (vm/bin, vm/home)
 ├── installers/arm64/            OPTIONAL: large payloads (IDE backends)
 ├── vm.env                       OPTIONAL: your env for the VM's shells
-├── llm-token                    OPTIONAL: mlx-serve's API key, for mpd-llm only
+├── llm-token                    OPTIONAL: the LLM server's API key, added by mpd-llm
 ├── certs/<name>.pem, -key.pem   LAN server certificates from `mpd-virt cert`
 ├── mpd-agent.sock               the agent holding ~/.ssh/mpd_key alone
 ├── known_hosts/mpd-<NNN>        a VM's pinned host key, removed by `remove`

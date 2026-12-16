@@ -83,9 +83,10 @@ lift it; what then remains between it and the Mac's own `mpdnet` address
 listeners on `127.0.0.1`. `mpd-llm`, while it runs, is the one deliberate
 exception: it forwards only four endpoints (`GET /health`, `GET /v1/models`,
 `POST /v1/chat/completions`, `POST /v1/completions`), only from
-`10.161.0.0/16`, to a server on the Mac's loopback, and adds that server's
-API key itself from `~/.mpd-virt/llm-token` — the key never enters a VM,
-and what a VM sends as `Authorization` is dropped. Any VM can use it while
+`10.161.0.0/16`, to a server on the Mac's loopback. With
+`~/.mpd-virt/llm-token` it adds that server's API key itself, in place of
+what a VM sends as `Authorization` — the key never enters a VM; without
+it, a server with no key of its own is open to every VM. Any VM can use it while
 it runs; a VM can still spend the model's time. A pf anchor would close this, but any custom pf
 rule turns off iCloud Private Relay.
 

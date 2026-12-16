@@ -64,9 +64,9 @@ func InstallersFor(arch string) string { return filepath.Join(Installers(), arch
 // to write, not identity mpd-virt generates and manages on their behalf.
 func VMEnv() string { return filepath.Join(Root(), "vm.env") }
 
-// LLMToken holds mlx-serve's API key, one line, written by the developer.
-// mpd-llm adds it to the requests it forwards from the VMs, so the key
-// never leaves this Mac.
+// LLMToken optionally holds the LLM server's API key, one line, written by
+// the developer. mpd-llm adds it to the requests it forwards from the VMs,
+// so the key never leaves this Mac.
 func LLMToken() string { return filepath.Join(Root(), "llm-token") }
 
 // VMDir is ~/.mpd-virt/<NNN> — per-VM bookkeeping.
