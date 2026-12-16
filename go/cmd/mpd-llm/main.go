@@ -28,6 +28,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -59,6 +60,7 @@ func main() {
 	listen := flag.String("listen", "10.161.0.1:11234", "address the VMs connect to")
 	upstream := flag.String("upstream", "http://127.0.0.1:11234", "LLM server on the Mac")
 	tokenFile := flag.String("token-file", paths.LLMToken(), "file holding the upstream API key (optional unless given)")
+	debug := flag.Bool("debug", false, "also print every request and response in full (the key redacted)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 
@@ -71,13 +73,13 @@ func main() {
 	tokenRequired := false
 	flag.Visit(func(f *flag.Flag) { tokenRequired = tokenRequired || f.Name == "token-file" })
 
-	if err := run(*listen, *upstream, *tokenFile, tokenRequired); err != nil {
+	if err := run(*listen, *upstream, *tokenFile, tokenRequired, *debug); err != nil {
 		fmt.Fprintln(os.Stderr, "mpd-llm:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, upstream, tokenFile string, tokenRequired bool) error {
+func run(listen, upstream, tokenFile string, tokenRequired, debug bool) error {
 	target, err := url.Parse(upstream)
 	if err != nil || target.Scheme == "" || target.Host == "" {
 		return fmt.Errorf("bad --upstream %q", upstream)
@@ -98,8 +100,10 @@ func run(listen, upstream, tokenFile string, tokenRequired bool) error {
 		return fmt.Errorf("%w\n(10.161.0.1 exists only while the mpdnet bridge is up: is mpd-gw running?)", err)
 	}
 
+	handler := newServer(target, token, mpdnet)
+	handler.debug = debug
 	srv := &http.Server{
-		Handler:           newServer(target, token, mpdnet),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -153,6 +157,8 @@ type server struct {
 	proxy  *httputil.ReverseProxy
 	source netip.Prefix
 	names  *vmNames
+	keyed  bool // the Mac's key replaces the VM's Authorization
+	debug  bool // dump requests and responses
 }
 
 func newServer(target *url.URL, token string, source netip.Prefix) *server {
@@ -160,6 +166,7 @@ func newServer(target *url.URL, token string, source netip.Prefix) *server {
 		proxy:  newProxy(target, token),
 		source: source,
 		names:  &vmNames{},
+		keyed:  token != "",
 	}
 }
 
@@ -193,15 +200,28 @@ type reqInfo struct {
 	deny   bool
 	model  string
 	stream bool
+	gone   bool // the client went away first
 	err    error
+	body   []byte
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+	if s.debug {
+		sw.capture = &bytes.Buffer{}
+	}
 	info := &reqInfo{}
 	who := r.RemoteAddr
-	defer func() { logLine(who, r, sw, info, time.Since(start)) }()
+	defer func() {
+		if r.Context().Err() != nil {
+			info.gone = true
+		}
+		logLine(who, r, sw, info, time.Since(start))
+		if s.debug {
+			dumpResponse(who, sw)
+		}
+	}()
 
 	src, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil || !s.source.Contains(src.Addr().Unmap()) {
@@ -244,6 +264,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		info.model, info.stream = peek.Model, peek.Stream
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		r.ContentLength = int64(len(body))
+		info.body = body
+	}
+	if s.debug {
+		dumpRequest(who, r, info.body, s.keyed)
 	}
 
 	s.proxy.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), infoKey{}, info)))
@@ -262,6 +286,9 @@ func logLine(who string, r *http.Request, sw *statusWriter, info *reqInfo, d tim
 		fmt.Fprintf(&b, " stream=%t", info.stream)
 	}
 	fmt.Fprintf(&b, " %d %s %s", sw.status, d.Round(time.Millisecond), size(sw.bytes))
+	if info.gone {
+		b.WriteString(" client-gone")
+	}
 	if info.err != nil {
 		fmt.Fprintf(&b, " upstream: %v", info.err)
 	}
@@ -314,12 +341,71 @@ func (v *vmNames) reload() {
 	}
 }
 
-// statusWriter records the status and body size for the log. Unwrap keeps
-// http.ResponseController (and so flushing) working through it.
+// dumpRequest prints what a VM sent, Authorization redacted, and what
+// upstream will see in its place.
+func dumpRequest(who string, r *http.Request, body []byte, keyed bool) {
+	var b strings.Builder
+	fmt.Fprintf(&b, "--- %s request\n%s %s %s\n", who, r.Method, r.URL.RequestURI(), r.Proto)
+	writeHeaders(&b, r.Header)
+	switch {
+	case keyed:
+		b.WriteString("(upstream gets: the Mac's key in place of the above Authorization)\n")
+	case r.Header.Get("Authorization") == "":
+		b.WriteString("(upstream gets: no Authorization)\n")
+	default:
+		b.WriteString("(upstream gets: the VM's Authorization as is)\n")
+	}
+	b.WriteString("\n")
+	b.Write(body)
+	log.Print(b.String())
+}
+
+// dumpResponse prints what the VM got back: from upstream, or mpd-llm's
+// own refusal.
+func dumpResponse(who string, sw *statusWriter) {
+	var b strings.Builder
+	fmt.Fprintf(&b, "--- %s response %d\n", who, sw.status)
+	writeHeaders(&b, sw.Header())
+	b.WriteString("\n")
+	b.Write(sw.capture.Bytes())
+	log.Print(b.String())
+}
+
+func writeHeaders(b *strings.Builder, h http.Header) {
+	keys := make([]string, 0, len(h))
+	for k := range h {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		for _, v := range h[k] {
+			if strings.EqualFold(k, "Authorization") || strings.EqualFold(k, "Proxy-Authorization") {
+				v = redact(v)
+			}
+			fmt.Fprintf(b, "%s: %s\n", k, v)
+		}
+	}
+}
+
+// redact keeps the scheme and a hint of the credential's length.
+func redact(v string) string {
+	scheme, cred, ok := strings.Cut(v, " ")
+	if !ok {
+		scheme, cred = "", v
+	} else {
+		scheme += " "
+	}
+	return fmt.Sprintf("%s<redacted, %d chars>", scheme, len(cred))
+}
+
+// statusWriter records the status and body size for the log, and in debug
+// mode the body itself. Unwrap keeps http.ResponseController (and so
+// flushing) working through it.
 type statusWriter struct {
 	http.ResponseWriter
-	status int
-	bytes  int64
+	status  int
+	bytes   int64
+	capture *bytes.Buffer
 }
 
 func (w *statusWriter) WriteHeader(code int) {
@@ -330,6 +416,9 @@ func (w *statusWriter) WriteHeader(code int) {
 func (w *statusWriter) Write(p []byte) (int, error) {
 	n, err := w.ResponseWriter.Write(p)
 	w.bytes += int64(n)
+	if w.capture != nil {
+		w.capture.Write(p[:n])
+	}
 	return n, err
 }
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -150,5 +151,23 @@ func TestReadToken(t *testing.T) {
 		if _, err := readToken(f, false); (err == nil) != ok {
 			t.Errorf("%q: err %v", body, err)
 		}
+	}
+}
+
+func TestDebugDumpRedacts(t *testing.T) {
+	s, _ := setup(t)
+	s.debug = true
+	var out strings.Builder
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	do(s, "POST", "/v1/chat/completions", "10.161.0.20:5000", `{"model":"m"}`)
+	got := out.String()
+	for _, want := range []string{"--- 10.161.0.20 request", `{"model":"m"}`, "Bearer <redacted, 11 chars>", "--- 10.161.0.20 response 200", "\nok"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("dump lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "from-the-vm") || strings.Contains(got, "secret") {
+		t.Errorf("dump leaks a credential:\n%s", got)
 	}
 }

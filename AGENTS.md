@@ -178,7 +178,11 @@ that port. It forwards to `http://127.0.0.1:11234` (`--upstream`):
 - one log line per request on stderr: the VM (`mpd-<NNN>` from the
   registry's `ip`, else the address), method, path, `model=` and `stream=`
   from a POST body, status, time, response size; refused requests start
-  with `DENY`, upstream failures add the error.
+  with `DENY`, upstream failures add the error, `client-gone` marks a
+  client that left before the answer ended;
+- `--debug` also prints each request (headers, body) as it arrives and the
+  response (status, headers, body) when it ends, credentials redacted, with
+  a note on which Authorization upstream gets.
 
 In a VM: `curl http://10.161.0.1:11234/v1/models`, with no key; point an
 OpenAI-compatible client at `http://10.161.0.1:11234/v1`.
