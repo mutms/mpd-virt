@@ -3,9 +3,9 @@
 // It listens on the Mac's own mpdnet address (10.161.0.1), the one address
 // the VMs share a link with, and proxies a short allow-list of endpoints to
 // a server that listens on loopback only (mlx-serve on 127.0.0.1:11234 by
-// default). The server's API key is read from ~/.mpd-virt/llm-token and
-// added here: it never enters a VM, and whatever Authorization a VM sends is
-// dropped. Each request is logged with the VM it came from. It runs in the
+// default). When ~/.mpd-virt/llm-token exists, its API key is added here
+// in place of whatever Authorization a VM sends, so the key never enters a
+// VM; without it, requests pass through as they are. Each request is logged with the VM it came from. It runs in the
 // foreground until Ctrl-C.
 //
 // mpd's firewall in a managed VM lets the VM reach 10.161.0.1:11234 and
@@ -58,7 +58,7 @@ var mpdnet = netip.MustParsePrefix("10.161.0.0/16")
 func main() {
 	listen := flag.String("listen", "10.161.0.1:11234", "address the VMs connect to")
 	upstream := flag.String("upstream", "http://127.0.0.1:11234", "LLM server on the Mac")
-	tokenFile := flag.String("token-file", paths.LLMToken(), "file holding the upstream API key")
+	tokenFile := flag.String("token-file", paths.LLMToken(), "file holding the upstream API key (optional unless given)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 
@@ -66,21 +66,31 @@ func main() {
 		fmt.Println("mpd-llm", version)
 		return
 	}
-	if err := run(*listen, *upstream, *tokenFile); err != nil {
+	// The default token file is optional; one named on the command line
+	// must exist.
+	tokenRequired := false
+	flag.Visit(func(f *flag.Flag) { tokenRequired = tokenRequired || f.Name == "token-file" })
+
+	if err := run(*listen, *upstream, *tokenFile, tokenRequired); err != nil {
 		fmt.Fprintln(os.Stderr, "mpd-llm:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, upstream, tokenFile string) error {
+func run(listen, upstream, tokenFile string, tokenRequired bool) error {
 	target, err := url.Parse(upstream)
 	if err != nil || target.Scheme == "" || target.Host == "" {
 		return fmt.Errorf("bad --upstream %q", upstream)
 	}
 	paths.EnsurePrivate()
-	token, err := readToken(tokenFile)
+	token, err := readToken(tokenFile, tokenRequired)
 	if err != nil {
 		return err
+	}
+	if token == "" {
+		log.Printf("no %s: requests pass through with their own Authorization", tokenFile)
+	} else {
+		log.Printf("adding the API key from %s", tokenFile)
 	}
 
 	ln, err := net.Listen("tcp", listen)
@@ -119,9 +129,14 @@ func run(listen, upstream, tokenFile string) error {
 	return nil
 }
 
-func readToken(file string) (string, error) {
+// readToken returns the key in file, or "" when the file is absent and not
+// required.
+func readToken(file string, required bool) (string, error) {
 	body, err := os.ReadFile(file)
 	if err != nil {
+		if os.IsNotExist(err) && !required {
+			return "", nil
+		}
 		if os.IsNotExist(err) {
 			return "", fmt.Errorf("no API key: write it to %s first:\n  printf %%s \"$KEY\" > %s && chmod 600 %s", file, file, file)
 		}
@@ -151,12 +166,14 @@ func newServer(target *url.URL, token string, source netip.Prefix) *server {
 func newProxy(target *url.URL, token string) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		// Rewrite starts from a copy without hop-by-hop and X-Forwarded-*
-		// headers; the VM's credentials go too, the Mac's key replaces them.
+		// headers. With a key, the Mac's replaces the VM's Authorization;
+		// without, the VM's passes as it is.
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(target) // also sets Host to the upstream's
 			r.SetXForwarded()
-			r.Out.Header.Del("Proxy-Authorization")
-			r.Out.Header.Set("Authorization", "Bearer "+token)
+			if token != "" {
+				r.Out.Header.Set("Authorization", "Bearer "+token)
+			}
 		},
 		// Flush every write: completions stream as server-sent events.
 		FlushInterval: -1,

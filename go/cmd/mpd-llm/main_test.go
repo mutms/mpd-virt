@@ -19,7 +19,9 @@ type seen struct {
 	calls                    int
 }
 
-func setup(t *testing.T) (*server, *seen) {
+func setup(t *testing.T) (*server, *seen) { return setupToken(t, "secret") }
+
+func setupToken(t *testing.T, token string) (*server, *seen) {
 	t.Helper()
 	t.Setenv("MPD_VIRT_TEST_ROOT", t.TempDir())
 	got := &seen{}
@@ -31,7 +33,7 @@ func setup(t *testing.T) (*server, *seen) {
 	}))
 	t.Cleanup(up.Close)
 	target, _ := url.Parse(up.URL)
-	return newServer(target, "secret", netip.MustParsePrefix("10.161.0.0/16")), got
+	return newServer(target, token, netip.MustParsePrefix("10.161.0.0/16")), got
 }
 
 func do(s *server, method, target, from, body string) *httptest.ResponseRecorder {
@@ -96,6 +98,16 @@ func TestTokenReplacedAndBodyKept(t *testing.T) {
 	}
 }
 
+func TestNoTokenPassesAuthorization(t *testing.T) {
+	s, got := setupToken(t, "")
+	if w := do(s, "GET", "/v1/models", "10.161.0.20:5000", ""); w.Code != 200 {
+		t.Fatalf("code %d", w.Code)
+	}
+	if got.auth != "Bearer from-the-vm" {
+		t.Errorf("upstream Authorization = %q, want the VM's own", got.auth)
+	}
+}
+
 func TestBodyTooLarge(t *testing.T) {
 	s, got := setup(t)
 	w := do(s, "POST", "/v1/completions", "10.161.0.20:5000", strings.Repeat("x", maxBody+1))
@@ -124,15 +136,18 @@ func TestVMNames(t *testing.T) {
 
 func TestReadToken(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := readToken(dir + "/missing"); err == nil || !strings.Contains(err.Error(), "printf") {
-		t.Errorf("missing file: %v", err)
+	if tok, err := readToken(dir+"/missing", false); err != nil || tok != "" {
+		t.Errorf("missing optional file: %q, %v", tok, err)
+	}
+	if _, err := readToken(dir+"/missing", true); err == nil || !strings.Contains(err.Error(), "printf") {
+		t.Errorf("missing required file: %v", err)
 	}
 	f := dir + "/tok"
 	for body, ok := range map[string]bool{"abc\n": true, "  \n": false, "a\nb": false} {
 		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := readToken(f); (err == nil) != ok {
+		if _, err := readToken(f, false); (err == nil) != ok {
 			t.Errorf("%q: err %v", body, err)
 		}
 	}
