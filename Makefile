@@ -1,5 +1,5 @@
-# mpd-virt is a single Go binary, built from go/ into bin/mpd-virt and
-# installed to $(HOME)/.local/bin/mpd-virt.
+# mpd-virt and mpd-llm are Go binaries, built from go/ into bin/ and
+# installed to $(HOME)/.local/bin/.
 GO_DIR := $(CURDIR)/go
 # gw's own module, built into the mpd-gw image; tested and vetted here too.
 GW_DIR := $(CURDIR)/gateway/go
@@ -39,11 +39,12 @@ build-static:
 install: build
 	@mkdir -p "$(BINDIR)"
 	@install "$(CURDIR)/bin/mpd-virt" "$(BIN)"
-	@BINDIR="$(BINDIR)" BIN="$(BIN)" sh "$(CURDIR)/scripts/install-message.sh"
+	@install "$(CURDIR)/bin/mpd-llm" "$(BINDIR)/mpd-llm"
+	@BINDIR="$(BINDIR)" BINS="$(BIN) $(BINDIR)/mpd-llm" sh "$(CURDIR)/scripts/install-message.sh"
 
 uninstall:
-	@rm -f "$(BIN)"
-	@echo "Removed: $(BIN)"
+	@rm -f "$(BIN)" "$(BINDIR)/mpd-llm"
+	@echo "Removed: $(BIN) $(BINDIR)/mpd-llm"
 
 test:
 	cd $(GO_DIR) && go test ./...

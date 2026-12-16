@@ -17,7 +17,7 @@ import (
 // `remove` does) and wipes mpd-virt's own state under ~/.mpd-virt, and
 // deletes the gateway (mpd-gw, mpd-dummy, their volume and networks; the
 // images stay). Kept: the root CA, so a later install needs no re-trust,
-// and the developer's own files (vm.env, config.json, assets/, installers/),
+// and the developer's own files (vm.env, config.json, llm-token, assets/, installers/),
 // which mpd-virt never wrote and cannot reproduce. The CA's Keychain entry
 // is reported, not removed.
 //
@@ -30,7 +30,8 @@ func uninstallCmd() *cobra.Command {
 			"mpd-dummy, their volume and networks; images stay), then wipes\n" +
 			"mpd-virt's state under ~/.mpd-virt/.\n\n" +
 			"Kept: the root CA (~/.mpd-virt/conf/caroot), so a later install needs\n" +
-			"no re-trust, and your own vm.env, config.json, assets/ and installers/.\n" +
+			"no re-trust, and your own vm.env, config.json, llm-token, assets/ and\n" +
+			"installers/.\n" +
 			"Keychain trust is reported as a follow-up; ~/.ssh/config is left as is.\n" +
 			"Requires typing 'uninstall' to confirm.",
 		Args: cobra.NoArgs,
@@ -108,6 +109,7 @@ func wipeHostStateKeepingOwn() error {
 	keep := map[string]bool{
 		filepath.Base(paths.VMEnv()):      true, // vm.env
 		filepath.Base(paths.Config()):     true, // config.json
+		filepath.Base(paths.LLMToken()):   true, // llm-token
 		filepath.Base(paths.Assets()):     true, // assets/
 		filepath.Base(paths.Installers()): true, // installers/
 	}

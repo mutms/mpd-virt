@@ -2,8 +2,8 @@
 # Friendly post-install message for `make install`.
 #
 # Inputs (env):
-#   BIN    — absolute path to the just-installed binary
-#   BINDIR — directory that contains BIN (the one that needs to be on PATH)
+#   BINS   — absolute paths of the just-installed binaries, space-separated
+#   BINDIR — directory that contains them (the one that needs to be on PATH)
 #
 # Output: prints success + (optionally) PATH-setup instructions for the
 # user's login shell + a `rehash` / `hash -r` hint when the binary's
@@ -24,7 +24,11 @@ else
     RESET=""
 fi
 
-printf '\n%s✓ Installed%s %s\n\n' "${GREEN}" "${RESET}" "${BIN}"
+printf '\n'
+for bin in ${BINS}; do
+    printf '%s✓ Installed%s %s\n' "${GREEN}" "${RESET}" "${bin}"
+done
+printf '\n'
 
 # Detect shell from $SHELL (the user's login shell). Falls back to
 # zsh on macOS since that's the system default since Catalina.
@@ -45,7 +49,7 @@ esac
 
 if [ "${on_path}" -eq 1 ]; then
     if [ -n "${rehash_cmd}" ]; then
-        printf '%sTip%s: if `mpd-virt` doesn'\''t resolve in an existing shell, refresh the command-hash table:\n' "${BOLD}" "${RESET}"
+        printf '%sTip%s: if `mpd-virt` or `mpd-llm` don'\''t resolve in an existing shell, refresh the command-hash table:\n' "${BOLD}" "${RESET}"
         printf '    %s\n\n' "${rehash_cmd}"
     fi
     exit 0

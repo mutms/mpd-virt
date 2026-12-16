@@ -6,8 +6,8 @@ detailed reference the terse `README.md` points at.
 ## What mpd-virt is
 
 `mpd-virt` runs [mpd](https://github.com/mutms/mpd) VMs as Apple containers
-on a Mac with Apple silicon, behind a gateway container. A single Go binary
-built from `go/`, plus two images built from this repo:
+on a Mac with Apple silicon, behind a gateway container. A Go binary
+built from `go/` (and the optional `mpd-llm`), plus two images built from this repo:
 
 - `gateway/` — the `mpd-gw` image and `gateway/bin/start.sh`, which builds
   it and starts the gateway with its networks. Independent of the rest of
@@ -159,6 +159,29 @@ any VM zone, holding an IPv4 address, for machines like a git server on the
 LAN (`mpd-virt gw server add git.mpd.test 10.1.10.101`). Anything else is
 NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 
+## mpd-llm
+
+Optional, a second binary (`go/cmd/mpd-llm`, built and installed with
+mpd-virt): lets the VMs use an LLM server on the Mac, such as mlx-serve, that
+listens on loopback only. Run `mpd-llm` on the Mac; it serves until Ctrl-C.
+It listens on `10.161.0.1:11234` (`--listen`), the Mac's `mpdnet` address,
+which exists while gw runs; mpd's firewall in a managed VM allows exactly
+that port. It forwards to `http://127.0.0.1:11234` (`--upstream`):
+
+- only `GET /health`, `GET /v1/models`, `POST /v1/chat/completions`,
+  `POST /v1/completions` — exact paths; anything else gets 403, a wrong
+  method 405; only from `10.161.0.0/16`; bodies up to 16 MiB;
+- the VM's `Authorization` is dropped and `Bearer <key>` from
+  `~/.mpd-virt/llm-token` (`--token-file`, one line, 0600) added: the key
+  stays on the Mac. No token file, no start;
+- one log line per request on stderr: the VM (`mpd-<NNN>` from the
+  registry's `ip`, else the address), method, path, `model=` and `stream=`
+  from a POST body, status, time, response size; refused requests start
+  with `DENY`, upstream failures add the error.
+
+In a VM: `curl http://10.161.0.1:11234/v1/models`, with no key; point an
+OpenAI-compatible client at `http://10.161.0.1:11234/v1`.
+
 ## Verbs
 
 | Verb | Args | Role |
@@ -175,7 +198,7 @@ NXDOMAIN. Servers are names only: VMs reach the LAN through gw anyway.
 | `ca [export]` | `--path=` | Print the root CA's certificate. |
 | `cert <name>…` | — | A certificate for a LAN server (names under `mpd.test`, outside VM zones) from the root CA: `~/.mpd-virt/certs/<name>.pem` and `<name>-key.pem`. A new key every run; installing it is yours. |
 | `gw <command…>` | — | Runs `gw <command…>` in `mpd-gw`, e.g. `mpd-virt gw server add git.mpd.test 10.1.10.101`, `gw server list`, `gw peer list`. |
-| `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does and the gateway (`mpd-gw`, `mpd-dummy`, `mpd-gw-state`, `mpd-proxy` and `mpd-proxy-state` when present, the networks; images stay), wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `assets/`, `installers/`), leaves `~/.ssh/config` as is, lists the follow-ups (Keychain, `/etc/resolver/mpd.test`, the `mpdvm.test` container DNS domain, `container image prune`, binary). |
+| `uninstall` | — | Typing `uninstall` is the only confirmation. Deletes every VM as `remove` does and the gateway (`mpd-gw`, `mpd-dummy`, `mpd-gw-state`, `mpd-proxy` and `mpd-proxy-state` when present, the networks; images stay), wipes the rest of `~/.mpd-virt` except the root CA and your own files (`vm.env`, `config.json`, `llm-token`, `assets/`, `installers/`), leaves `~/.ssh/config` as is, lists the follow-ups (Keychain, `/etc/resolver/mpd.test`, the `mpdvm.test` container DNS domain, `container image prune`, binary). |
 
 After `create`, the Mac trusts the root CA once:
 `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/.mpd-virt/conf/caroot/rootCA.pem`
@@ -262,6 +285,7 @@ the VM with lives outside the block and is never touched.
 ├── assets/                      OPTIONAL: your tools and dotfiles (vm/bin, vm/home)
 ├── installers/arm64/            OPTIONAL: large payloads (IDE backends)
 ├── vm.env                       OPTIONAL: your env for the VM's shells
+├── llm-token                    OPTIONAL: mlx-serve's API key, for mpd-llm only
 ├── certs/<name>.pem, -key.pem   LAN server certificates from `mpd-virt cert`
 ├── mpd-agent.sock               the agent holding ~/.ssh/mpd_key alone
 ├── known_hosts/mpd-<NNN>        a VM's pinned host key, removed by `remove`
@@ -332,6 +356,8 @@ podman, to develop mpd-virt and gw without a Mac:
 ## Code layout
 
 - `go/cmd/mpd-virt/` — main; version stamped via `-ldflags`
+- `go/cmd/mpd-llm/` — the LLM proxy for VMs (stdlib, plus `paths`,
+  `registry`)
 - `go/internal/cli/` — the cobra command tree; one file per verb
 - `go/internal/vm/` — VM lifecycle (create/start/stop/delete/state) over
   the `container` CLI

@@ -76,11 +76,17 @@ exactly one CA certificate from `mpd-proxy`, never anything else, and
 JetBrains' domains pass through mitmproxy undecrypted, so account tokens in
 a proxied VM never show up in its flows.
 
-Inside each VM, mpd's firewall restricts the VM's link to ssh from the Mac
-and WireGuard to gw. That rule lives in the VM, so a VM with root can
+Inside each VM, mpd's firewall restricts the VM's link to ssh from the Mac,
+WireGuard to gw and `mpd-llm` on the Mac (`10.161.0.1:11234`). That rule lives in the VM, so a VM with root can
 lift it; what then remains between it and the Mac's own `mpdnet` address
 (`.1`) is the macOS Application Firewall — keep it on, and keep Mac
-listeners on `127.0.0.1`. A pf anchor would close this, but any custom pf
+listeners on `127.0.0.1`. `mpd-llm`, while it runs, is the one deliberate
+exception: it forwards only four endpoints (`GET /health`, `GET /v1/models`,
+`POST /v1/chat/completions`, `POST /v1/completions`), only from
+`10.161.0.0/16`, to a server on the Mac's loopback, and adds that server's
+API key itself from `~/.mpd-virt/llm-token` — the key never enters a VM,
+and what a VM sends as `Authorization` is dropped. Any VM can use it while
+it runs; a VM can still spend the model's time. A pf anchor would close this, but any custom pf
 rule turns off iCloud Private Relay.
 
 An agent or IDE is only inside the boundary when it runs inside the VM: an
