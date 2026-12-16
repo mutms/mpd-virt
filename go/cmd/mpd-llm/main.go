@@ -45,6 +45,7 @@ var version = "dev"
 // no prefixes, no trailing slash, no percent-encoding.
 var allowed = map[string]string{
 	"/health":              http.MethodGet,
+	"/metrics":             http.MethodGet,
 	"/v1/models":           http.MethodGet,
 	"/v1/chat/completions": http.MethodPost,
 	"/v1/completions":      http.MethodPost,

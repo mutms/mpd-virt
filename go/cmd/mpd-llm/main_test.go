@@ -53,6 +53,8 @@ func TestAllowList(t *testing.T) {
 		want           int
 	}{
 		{"GET", "/health", 200},
+		{"GET", "/metrics", 200},
+		{"POST", "/metrics", 405},
 		{"GET", "/v1/models", 200},
 		{"POST", "/v1/chat/completions", 200},
 		{"POST", "/v1/completions", 200},
