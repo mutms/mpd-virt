@@ -168,8 +168,10 @@ It listens on `10.161.0.1:11234` (`--listen`), the Mac's `mpdnet` address,
 which exists while gw runs; mpd's firewall in a managed VM allows exactly
 that port. It forwards to `http://127.0.0.1:11234` (`--upstream`):
 
-- only `GET /health`, `GET /metrics`, `GET /v1/models`, `POST /v1/chat/completions`,
-  `POST /v1/completions` — exact paths; anything else gets 403, a wrong
+- only `GET /health`, `GET /metrics`, `GET /metrics.json`, `GET /v1/models`,
+  `POST /v1/chat/completions`, `POST /v1/completions`, `POST /v1/embeddings`,
+  `POST /v1/images/generations`, `POST /v1/images/edits`,
+  `POST /v1/video/generations` — exact paths; anything else gets 403, a wrong
   method 405; only from `10.161.0.0/16`; bodies up to 16 MiB;
 - with `~/.mpd-virt/llm-token` (one line, 0600), `Authorization: Bearer
   <key>` replaces whatever the VM sent, so the key stays on the Mac; without

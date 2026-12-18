@@ -44,11 +44,16 @@ var version = "dev"
 // allowed maps each forwarded path to its one method. Paths match exactly:
 // no prefixes, no trailing slash, no percent-encoding.
 var allowed = map[string]string{
-	"/health":              http.MethodGet,
-	"/metrics":             http.MethodGet,
-	"/v1/models":           http.MethodGet,
-	"/v1/chat/completions": http.MethodPost,
-	"/v1/completions":      http.MethodPost,
+	"/health":                http.MethodGet,
+	"/metrics":               http.MethodGet,
+	"/metrics.json":          http.MethodGet,
+	"/v1/models":             http.MethodGet,
+	"/v1/chat/completions":   http.MethodPost,
+	"/v1/completions":        http.MethodPost,
+	"/v1/embeddings":         http.MethodPost,
+	"/v1/images/generations": http.MethodPost,
+	"/v1/images/edits":       http.MethodPost,
+	"/v1/video/generations":  http.MethodPost,
 }
 
 // maxBody caps a request body: it is read whole to log the model.
