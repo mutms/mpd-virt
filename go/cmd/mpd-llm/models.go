@@ -93,6 +93,14 @@ func loadConfig() (llmConfig, error) {
 		if lora.Steps != nil && *lora.Steps < 1 {
 			return llmConfig{}, fmt.Errorf("%s: loras: %q: steps must be at least 1", file, name)
 		}
+		if err := lora.checkScale(); err != nil {
+			return llmConfig{}, fmt.Errorf("%s: loras: %q: %w", file, name, err)
+		}
+		for _, w := range lora.TriggerWords {
+			if strings.TrimSpace(w) == "" {
+				return llmConfig{}, fmt.Errorf("%s: loras: %q: a trigger word is empty", file, name)
+			}
+		}
 	}
 	return c, nil
 }

@@ -51,6 +51,7 @@ var allowed = map[string]string{
 	modelsPath:               http.MethodGet,
 	lorasPath:                http.MethodGet, // answered here
 	progressPath:             http.MethodGet,
+	"/v1/models/rescan":      http.MethodPost,
 	"/v1/chat/completions":   http.MethodPost,
 	"/v1/completions":        http.MethodPost,
 	"/v1/embeddings":         http.MethodPost,

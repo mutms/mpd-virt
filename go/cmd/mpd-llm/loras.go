@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -37,12 +38,16 @@ var takesLoras = map[string]bool{
 var scalesOnly = regexp.MustCompile(`^[-+0-9.eE,\s\[\]]*$`)
 
 // loraFile is a LoRA on the Mac: in llm.json a path, or an object that also
-// has patterns of the models it fits, and the step count a speed LoRA is made
-// for. Both only inform the VMs; upstream judges a request.
+// has patterns of the models it fits, its recommended scale and the range
+// it works in, the step count a speed LoRA is made for, and the words that
+// trigger it in a prompt. These only inform the VMs; upstream judges a request.
 type loraFile struct {
-	Path   string   `json:"path"`
-	Models []string `json:"models"`
-	Steps  *int     `json:"steps"`
+	Path         string    `json:"path"`
+	Models       []string  `json:"models"`
+	Scale        *float64  `json:"scale"`
+	ScaleRange   []float64 `json:"scale_range"` // from, to
+	Steps        *int      `json:"steps"`
+	TriggerWords []string  `json:"trigger_words"`
 }
 
 func (l *loraFile) UnmarshalJSON(body []byte) error {
@@ -63,6 +68,32 @@ func (l *loraFile) UnmarshalJSON(body []byte) error {
 		msg = fmt.Sprintf("%q has the wrong type: %s", wrongType.Field, wrongType.Value)
 	}
 	return fmt.Errorf("LoRA %s: %s", body, strings.TrimPrefix(msg, "json: "))
+}
+
+// defaultScale is the recommended scale: the one given, else the middle of the
+// range, else none.
+func (l loraFile) defaultScale() *float64 {
+	if l.Scale != nil || len(l.ScaleRange) != 2 {
+		return l.Scale
+	}
+	// Rounded, so that 0.1 and 0.2 give 0.15 and not 0.15000000000000002.
+	mid := math.Round((l.ScaleRange[0]+l.ScaleRange[1])/2*1000) / 1000
+	return &mid
+}
+
+// checkScale finds mistakes in the scale fields.
+func (l loraFile) checkScale() error {
+	r := l.ScaleRange
+	if r == nil {
+		return nil
+	}
+	if len(r) != 2 || r[0] >= r[1] {
+		return errors.New("scale_range must be [from, to], the lower number first")
+	}
+	if l.Scale != nil && (*l.Scale < r[0] || *l.Scale > r[1]) {
+		return errors.New("scale is outside scale_range")
+	}
+	return nil
 }
 
 // loraNotFound is a LoRA the VM may not use: hidden, unknown, or a path.
@@ -99,10 +130,13 @@ func (v view) loraPath(name string) (string, error) {
 // returned as an error for the log.
 func (s *server) serveLoras(w http.ResponseWriter, r *http.Request, v view) error {
 	type entry struct {
-		ID     string    `json:"id"`
-		Object string    `json:"object"`
-		Models *[]string `json:"models,omitempty"`
-		Steps  *int      `json:"steps,omitempty"`
+		ID           string    `json:"id"`
+		Object       string    `json:"object"`
+		Models       *[]string `json:"models,omitempty"`
+		Scale        *float64  `json:"scale,omitempty"`
+		ScaleRange   []float64 `json:"scale_range,omitempty"`
+		Steps        *int      `json:"steps,omitempty"`
+		TriggerWords []string  `json:"trigger_words,omitempty"`
 	}
 	var (
 		models  []string
@@ -111,8 +145,9 @@ func (s *server) serveLoras(w http.ResponseWriter, r *http.Request, v view) erro
 	)
 	data := []entry{}
 	for _, name := range v.loraNames() {
-		e := entry{ID: name, Object: "lora", Steps: v.loraPaths[name].Steps}
-		if patterns := v.loraPaths[name].Models; patterns != nil {
+		l := v.loraPaths[name]
+		e := entry{ID: name, Object: "lora", Scale: l.defaultScale(), ScaleRange: l.ScaleRange, Steps: l.Steps, TriggerWords: l.TriggerWords}
+		if patterns := l.Models; patterns != nil {
 			if !listed {
 				models, listErr = s.modelsFor(r, v)
 				listed = true

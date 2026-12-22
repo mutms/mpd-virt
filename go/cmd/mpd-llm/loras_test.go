@@ -220,3 +220,26 @@ func TestLoraSteps(t *testing.T) {
 		t.Errorf("forwarded %s", got.body)
 	}
 }
+
+func TestLoraTriggerWords(t *testing.T) {
+	s, _ := setupLoras(t, `{"loras":{"paths":{"a":{"path":"/x","trigger_words":["zzz style","🟫"]},"b":{"path":"/y","trigger_words":[]}}}}`)
+	want := `{"data":[{"id":"a","object":"lora","trigger_words":["zzz style","🟫"]},{"id":"b","object":"lora"}],"object":"list"}`
+	if w := do(s, "GET", "/v1/loras", vm141, ""); w.Body.String() != want {
+		t.Errorf("got %s", w.Body)
+	}
+}
+
+func TestLoraScale(t *testing.T) {
+	s, got := setupLoras(t, `{"loras":{"paths":{"a":{"path":"/x","scale":0.8},"b":{"path":"/y","scale":-1},
+		"mid":{"path":"/z","scale_range":[0.1,0.2]},"own":{"path":"/z","scale":0.9,"scale_range":[0.5,1]}}}}`)
+	want := `{"data":[{"id":"a","object":"lora","scale":0.8},{"id":"b","object":"lora","scale":-1},` +
+		`{"id":"mid","object":"lora","scale":0.15,"scale_range":[0.1,0.2]},{"id":"own","object":"lora","scale":0.9,"scale_range":[0.5,1]}],"object":"list"}`
+	if w := do(s, "GET", "/v1/loras", vm141, ""); w.Body.String() != want {
+		t.Errorf("got %s", w.Body)
+	}
+	// It only informs: no scale is added to a request.
+	do(s, "POST", "/v1/images/generations", vm141, `{"lora_paths":["a"]}`)
+	if strings.Contains(got.body, "scale") {
+		t.Errorf("forwarded %s", got.body)
+	}
+}
