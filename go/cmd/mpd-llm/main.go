@@ -5,8 +5,10 @@
 // a server that listens on loopback only (mlx-serve on 127.0.0.1:11234 by
 // default). When ~/.mpd-virt/llm-token exists, its API key is added here
 // in place of whatever Authorization a VM sends, so the key never enters a
-// VM; without it, requests pass through as they are. Each request is logged with the VM it came from. It runs in the
-// foreground until Ctrl-C.
+// VM; without it, requests pass through as they are. ~/.mpd-virt/llm.json can
+// hide models from the VMs or replace the model list, for testing, and gives
+// LoRA files names the VMs use in place of their paths. Each request is logged with the VM it came from. It runs in the foreground
+// until Ctrl-C.
 //
 // mpd's firewall in a managed VM lets the VM reach 10.161.0.1:11234 and
 // nothing else on the Mac but ssh's replies.
@@ -15,7 +17,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -47,7 +48,9 @@ var allowed = map[string]string{
 	"/health":                http.MethodGet,
 	"/metrics":               http.MethodGet,
 	"/metrics.json":          http.MethodGet,
-	"/v1/models":             http.MethodGet,
+	modelsPath:               http.MethodGet,
+	lorasPath:                http.MethodGet, // answered here
+	progressPath:             http.MethodGet,
 	"/v1/chat/completions":   http.MethodPost,
 	"/v1/completions":        http.MethodPost,
 	"/v1/embeddings":         http.MethodPost,
@@ -99,6 +102,13 @@ func run(listen, upstream, tokenFile string, tokenRequired, debug bool) error {
 		log.Printf("no %s: requests pass through with their own Authorization", tokenFile)
 	} else {
 		log.Printf("adding the API key from %s", tokenFile)
+	}
+	conf, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	if len(conf.Models.Rules) > 0 || conf.Loras != nil {
+		log.Printf("model and LoRA rules from %s", paths.LLMConfig())
 	}
 
 	ln, err := net.Listen("tcp", listen)
@@ -161,9 +171,10 @@ func readToken(file string, required bool) (string, error) {
 
 type server struct {
 	proxy  *httputil.ReverseProxy
+	target *url.URL
+	token  string // the Mac's key, replaces the VM's Authorization
 	source netip.Prefix
 	names  *vmNames
-	keyed  bool // the Mac's key replaces the VM's Authorization
 	debug  bool // dump requests and responses
 }
 
@@ -172,7 +183,8 @@ func newServer(target *url.URL, token string, source netip.Prefix) *server {
 		proxy:  newProxy(target, token),
 		source: source,
 		names:  &vmNames{},
-		keyed:  token != "",
+		target: target,
+		token:  token,
 	}
 }
 
@@ -187,7 +199,15 @@ func newProxy(target *url.URL, token string) *httputil.ReverseProxy {
 			if token != "" {
 				r.Out.Header.Set("Authorization", "Bearer "+token)
 			}
+			if info, ok := r.In.Context().Value(infoKey{}).(*reqInfo); ok && info.filtering {
+				// Ask for a full answer filterResponse can read: without
+				// Accept-Encoding the transport decompresses by itself.
+				for _, h := range []string{"Accept-Encoding", "If-None-Match", "If-Modified-Since", "Range"} {
+					r.Out.Header.Del(h)
+				}
+			}
 		},
+		ModifyResponse: filterResponse,
 		// Flush every write: completions stream as server-sent events.
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -209,6 +229,15 @@ type reqInfo struct {
 	gone   bool // the client went away first
 	err    error
 	body   []byte
+
+	view      view
+	filtering bool     // filterResponse has work to do on the answer
+	progress  bool     // ... which is load progress, not a model list
+	models    string   // shown/total after filtering
+	loras     []string // the LoRA names in the request
+	replaced  string   // the file served as the model list
+	loraErr   error    // why the LoRA fields were refused
+	confErr   error    // llm.json or a replacement file is unusable
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -235,7 +264,20 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(sw, "mpd-llm: not from an mpd VM", http.StatusForbidden)
 		return
 	}
+	// Web pages must not get in, least of all with the Mac's key added: not
+	// from the Mac's own browser, whose address here is the one we listen on,
+	// nor from one in a VM, which names the page's site in Origin.
+	if local, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr); ok && local.AddrPort().Addr().Unmap() == src.Addr().Unmap() {
+		info.deny = true
+		http.Error(sw, "mpd-llm: only for the VMs; on this machine use the LLM server directly", http.StatusForbidden)
+		return
+	}
 	who = s.names.lookup(src.Addr().Unmap().String())
+	if r.Header.Get("Origin") != "" {
+		info.deny = true
+		http.Error(sw, "mpd-llm: not for web pages: call it from a server", http.StatusForbidden)
+		return
+	}
 
 	method, ok := allowed[r.URL.Path]
 	if !ok || r.URL.RawPath != "" {
@@ -262,18 +304,60 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		var peek struct {
-			Model  string `json:"model"`
-			Stream bool   `json:"stream"`
-		}
-		_ = json.Unmarshal(body, &peek) // upstream judges the body; this is for the log
-		info.model, info.stream = peek.Model, peek.Stream
+		info.model, info.stream = peekBody(r.Header.Get("Content-Type"), body)
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		r.ContentLength = int64(len(body))
 		info.body = body
 	}
 	if s.debug {
-		dumpRequest(who, r, info.body, s.keyed)
+		dumpRequest(who, r, info.body, s.token != "")
+	}
+
+	if r.Method == http.MethodPost || r.URL.Path == modelsPath || r.URL.Path == lorasPath || r.URL.Path == progressPath {
+		// Read every time, so an edit applies at once.
+		conf, err := loadConfig()
+		if err != nil {
+			info.confErr = err
+			http.Error(sw, "mpd-llm: bad llm.json on the Mac, see mpd-llm's log", http.StatusInternalServerError)
+			return
+		}
+		id, _ := strings.CutPrefix(who, "mpd-")
+		info.view = conf.view(id)
+	}
+	switch {
+	case r.URL.Path == lorasPath:
+		info.err = s.serveLoras(sw, r, info.view)
+		return
+	case r.URL.Path == modelsPath && info.view.replace != "":
+		info.replaced = info.view.replace
+		if err := serveReplacement(sw, info.replaced); err != nil {
+			info.confErr = err
+			http.Error(sw, "mpd-llm: cannot read the replacement model list, see mpd-llm's log", http.StatusInternalServerError)
+		}
+		return
+	case r.URL.Path == modelsPath:
+		info.filtering = len(info.view.models) > 0
+	case r.URL.Path == progressPath:
+		info.filtering, info.progress = true, true
+	case info.model != "" && !info.view.models.visible(info.model):
+		info.deny = true
+		modelNotFound(sw, info.model)
+		return
+	}
+	if takesLoras[r.URL.Path] && info.view.loraPaths != nil {
+		names, contentType, body, err := info.view.resolveLoras(r.Header.Get("Content-Type"), info.body)
+		if err != nil {
+			info.deny = true
+			info.loraErr = err
+			refuseLora(sw, err)
+			return
+		}
+		info.loras = names
+		if contentType != "" {
+			r.Header.Set("Content-Type", contentType)
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.ContentLength = int64(len(body))
 	}
 
 	s.proxy.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), infoKey{}, info)))
@@ -291,12 +375,27 @@ func logLine(who string, r *http.Request, sw *statusWriter, info *reqInfo, d tim
 	if r.Method == http.MethodPost && !info.deny {
 		fmt.Fprintf(&b, " stream=%t", info.stream)
 	}
+	if len(info.loras) > 0 {
+		fmt.Fprintf(&b, " loras=%q", info.loras)
+	}
+	if info.models != "" {
+		fmt.Fprintf(&b, " models=%s", info.models)
+	}
+	if info.replaced != "" {
+		fmt.Fprintf(&b, " replaced=%q", info.replaced)
+	}
 	fmt.Fprintf(&b, " %d %s %s", sw.status, d.Round(time.Millisecond), size(sw.bytes))
 	if info.gone {
 		b.WriteString(" client-gone")
 	}
 	if info.err != nil {
 		fmt.Fprintf(&b, " upstream: %v", info.err)
+	}
+	if info.loraErr != nil {
+		fmt.Fprintf(&b, " lora: %q", info.loraErr.Error())
+	}
+	if info.confErr != nil {
+		fmt.Fprintf(&b, " config: %v", info.confErr)
 	}
 	log.Print(b.String())
 }

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -16,8 +18,8 @@ import (
 )
 
 type seen struct {
-	method, path, auth, body string
-	calls                    int
+	method, path, auth, body, contentType string
+	calls                                 int
 }
 
 func setup(t *testing.T) (*server, *seen) { return setupToken(t, "secret") }
@@ -26,15 +28,29 @@ func setupToken(t *testing.T, token string) (*server, *seen) {
 	t.Helper()
 	t.Setenv("MPD_VIRT_TEST_ROOT", t.TempDir())
 	got := &seen{}
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	up := httptest.NewServer(recorder(got))
+	t.Cleanup(up.Close)
+	return newServer(mustURL(t, up.URL), token, netip.MustParsePrefix("10.161.0.0/16")), got
+}
+
+// recorder is an upstream that keeps the last request and answers "ok".
+func recorder(got *seen) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		got.method, got.path, got.auth, got.body = r.Method, r.URL.Path, r.Header.Get("Authorization"), string(b)
+		got.contentType = r.Header.Get("Content-Type")
 		got.calls++
 		io.WriteString(w, "ok")
-	}))
-	t.Cleanup(up.Close)
-	target, _ := url.Parse(up.URL)
-	return newServer(target, token, netip.MustParsePrefix("10.161.0.0/16")), got
+	}
+}
+
+func mustURL(t *testing.T, s string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
 }
 
 func do(s *server, method, target, from, body string) *httptest.ResponseRecorder {
@@ -67,6 +83,8 @@ func TestAllowList(t *testing.T) {
 		{"GET", "/v1/models?x=1", 200},
 		{"GET", "/v1/chat/completions", 405},
 		{"POST", "/v1/models", 405},
+		{"POST", "/v1/load-progress", 405},
+		{"POST", "/v1/load-model", 403},
 		{"POST", "/v1/embeddings", 200},
 		{"GET", "/v1/embeddings", 405},
 		{"POST", "/v1/audio/speech", 403},
@@ -92,6 +110,32 @@ func TestSourceOutsideMpdnet(t *testing.T) {
 	s, got := setup(t)
 	if w := do(s, "GET", "/health", "192.168.1.5:5000", ""); w.Code != 403 || got.calls != 0 {
 		t.Errorf("code %d, calls %d: want 403 and nothing forwarded", w.Code, got.calls)
+	}
+}
+
+func TestWebPagesRefused(t *testing.T) {
+	s, got := setup(t)
+	for _, c := range []struct {
+		from, origin string
+		want         int
+	}{
+		{"10.161.0.1:5000", "", 403},  // the Mac itself
+		{"10.161.0.20:5000", "", 200}, // a VM
+		{"10.161.0.20:5000", "https://example.com", 403},
+		{"10.161.0.20:5000", "null", 403},
+	} {
+		before := got.calls
+		r := httptest.NewRequest("GET", "/v1/models", nil)
+		r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.IPv4(10, 161, 0, 1), Port: 11234}))
+		r.RemoteAddr = c.from
+		if c.origin != "" {
+			r.Header.Set("Origin", c.origin)
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != c.want || (got.calls > before) != (c.want == 200) {
+			t.Errorf("from %s, Origin %q: code %d, want %d", c.from, c.origin, w.Code, c.want)
+		}
 	}
 }
 

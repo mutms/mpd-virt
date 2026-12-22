@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `mpd-llm` lets VMs use an LLM server on the Mac (mlx-serve): a few
   allow-listed endpoints, an optional API key added on the Mac from
   `~/.mpd-virt/llm-token`, each request logged with its VM.
+- `mpd-llm` can hide models from all or single VMs, or serve a canned
+  `/v1/models`, for testing (`~/.mpd-virt/llm.json`).
+- `mpd-llm` can give LoRA files names, which VMs list with `GET /v1/loras`
+  and use in place of paths on the Mac.
 - `lock` and `unlock` cut a VM off at the gateway, in and out.
 - `proxy` and `unproxy` send a VM's traffic through mitmproxy
   (optional, `proxy/bin/start.sh`); the VM trusts it while proxied.

@@ -69,6 +69,14 @@ func VMEnv() string { return filepath.Join(Root(), "vm.env") }
 // so the key never leaves this Mac.
 func LLMToken() string { return filepath.Join(Root(), "llm-token") }
 
+// LLMConfig is ~/.mpd-virt/llm.json — optional, written by the developer:
+// which models and LoRAs mpd-llm shows each VM.
+func LLMConfig() string { return filepath.Join(Root(), "llm.json") }
+
+// LLMDir is ~/.mpd-virt/llm — the developer's canned model lists, named by
+// "replace" in LLMConfig.
+func LLMDir() string { return filepath.Join(Root(), "llm") }
+
 // VMDir is ~/.mpd-virt/<NNN> — per-VM bookkeeping.
 func VMDir(id vmid.ID) string { return filepath.Join(Root(), id.String()) }
 
