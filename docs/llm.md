@@ -66,6 +66,7 @@ sees. Both sections are optional too.
   "loras": {
     "paths": {
       "flux/watercolor": { "path": "/Users/me/loras/wc_v3_final.safetensors", "models": ["*/flux*"] },
+      "qwen/fast-8step": { "path": "/Users/me/loras/8step-fp32.safetensors", "models": ["*/qwen-image-8bit"], "steps": 8 },
       "krea/film-grain": "/Volumes/AI/grain.safetensors"
     },
     "rules": {
@@ -131,7 +132,12 @@ where mlx-serve expects paths, in `lora_paths` or `lora_path` of
   `mpd-llm` is on it.
 - `models` (optional) are patterns of the models a LoRA fits, since it only
   works with its own base model. They only inform: a request with another
-  model is forwarded.
+  model is forwarded. To keep a speed LoRA off a model with the speed-up built
+  in (Turbo), list only the normal model.
+- `steps` (optional) marks a speed LoRA: the number of steps it is made for.
+  It only informs too. A client should then offer that `steps`,
+  `guidance_scale` 1 and scale 1.0, and allow one such LoRA at a time. LoRAs
+  without it are ordinary ones, to be stacked and scaled freely.
 - Adapters served with mlx-serve's `--lora-module` are models, under the model
   rules.
 
@@ -145,14 +151,16 @@ OpenAI has none.
   "object": "list",
   "data": [
     { "id": "flux/watercolor", "object": "lora", "models": ["mlx-community/FLUX.2-klein-4bit"] },
-    { "id": "krea/film-grain", "object": "lora" }
+    { "id": "krea/film-grain", "object": "lora" },
+    { "id": "qwen/fast-8step", "object": "lora", "models": ["mlx-community/Qwen-Image-8bit"], "steps": 8 }
   ]
 }
 ```
 
 `models` holds the ids of matching models that this VM sees. `[]` means none of
 them fits. No `models` means unknown: `llm.json` does not say, or the model
-list could not be read (the log line says why).
+list could not be read (the log line says why). `steps` is there only for
+speed LoRAs.
 
 #### Fake LoRAs for testing a UI
 

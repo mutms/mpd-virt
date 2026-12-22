@@ -64,13 +64,8 @@ func loadConfig() (llmConfig, error) {
 		return llmConfig{}, err
 	}
 	var c llmConfig
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&c); err != nil {
+	if err := decodeStrict(body, &c); err != nil {
 		return llmConfig{}, fmt.Errorf("%s: %w", file, err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return llmConfig{}, fmt.Errorf("%s: unexpected content after the JSON object", file)
 	}
 	for key, rules := range c.Models.Rules {
 		if err := checkKey(key); err != nil {
@@ -94,6 +89,9 @@ func loadConfig() (llmConfig, error) {
 		}
 		if !filepath.IsAbs(lora.Path) {
 			return llmConfig{}, fmt.Errorf("%s: loras: %q needs an absolute path, not %q", file, name, lora.Path)
+		}
+		if lora.Steps != nil && *lora.Steps < 1 {
+			return llmConfig{}, fmt.Errorf("%s: loras: %q: steps must be at least 1", file, name)
 		}
 	}
 	return c, nil

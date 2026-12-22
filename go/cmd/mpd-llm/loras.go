@@ -37,11 +37,12 @@ var takesLoras = map[string]bool{
 var scalesOnly = regexp.MustCompile(`^[-+0-9.eE,\s\[\]]*$`)
 
 // loraFile is a LoRA on the Mac: in llm.json a path, or an object that also
-// has patterns of the models it fits. Models only informs the VMs; upstream
-// judges a combination.
+// has patterns of the models it fits, and the step count a speed LoRA is made
+// for. Both only inform the VMs; upstream judges a request.
 type loraFile struct {
 	Path   string   `json:"path"`
 	Models []string `json:"models"`
+	Steps  *int     `json:"steps"`
 }
 
 func (l *loraFile) UnmarshalJSON(body []byte) error {
@@ -51,7 +52,17 @@ func (l *loraFile) UnmarshalJSON(body []byte) error {
 	type plain loraFile // without this method
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
-	return dec.Decode((*plain)(l))
+	err := dec.Decode((*plain)(l))
+	if err == nil {
+		return nil
+	}
+	// Offsets count from this object, not the file: show the object instead.
+	msg := err.Error()
+	var wrongType *json.UnmarshalTypeError
+	if errors.As(err, &wrongType) {
+		msg = fmt.Sprintf("%q has the wrong type: %s", wrongType.Field, wrongType.Value)
+	}
+	return fmt.Errorf("LoRA %s: %s", body, strings.TrimPrefix(msg, "json: "))
 }
 
 // loraNotFound is a LoRA the VM may not use: hidden, unknown, or a path.
@@ -91,6 +102,7 @@ func (s *server) serveLoras(w http.ResponseWriter, r *http.Request, v view) erro
 		ID     string    `json:"id"`
 		Object string    `json:"object"`
 		Models *[]string `json:"models,omitempty"`
+		Steps  *int      `json:"steps,omitempty"`
 	}
 	var (
 		models  []string
@@ -99,7 +111,7 @@ func (s *server) serveLoras(w http.ResponseWriter, r *http.Request, v view) erro
 	)
 	data := []entry{}
 	for _, name := range v.loraNames() {
-		e := entry{ID: name, Object: "lora"}
+		e := entry{ID: name, Object: "lora", Steps: v.loraPaths[name].Steps}
 		if patterns := v.loraPaths[name].Models; patterns != nil {
 			if !listed {
 				models, listErr = s.modelsFor(r, v)
