@@ -90,9 +90,6 @@ func loadConfig() (llmConfig, error) {
 		if !filepath.IsAbs(lora.Path) {
 			return llmConfig{}, fmt.Errorf("%s: loras: %q needs an absolute path, not %q", file, name, lora.Path)
 		}
-		if lora.Steps != nil && *lora.Steps < 1 {
-			return llmConfig{}, fmt.Errorf("%s: loras: %q: steps must be at least 1", file, name)
-		}
 		if err := lora.checkScale(); err != nil {
 			return llmConfig{}, fmt.Errorf("%s: loras: %q: %w", file, name, err)
 		}

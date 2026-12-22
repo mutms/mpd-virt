@@ -67,7 +67,7 @@ sees. Both sections are optional too.
   "loras": {
     "paths": {
       "flux/watercolor": { "path": "/Users/me/loras/wc_v3_final.safetensors", "models": ["*/flux*"], "scale_range": [0.6, 1.0], "trigger_words": ["wtrclr"] },
-      "qwen/fast-8step": { "path": "/Users/me/loras/8step-fp32.safetensors", "models": ["*/qwen-image-8bit"], "steps": 8 },
+      "qwen/fast-8step": { "path": "/Users/me/loras/8step-fp32.safetensors", "models": ["*/qwen-image-8bit"] },
       "krea/film-grain": "/Volumes/AI/grain.safetensors"
     },
     "rules": {
@@ -140,10 +140,6 @@ where mlx-serve expects paths, in `lora_paths` or `lora_path` of
   slider. With a range and no `scale`, `GET /v1/loras` gives the middle as
   `scale`. `mpd-llm` does not add it to requests: without `lora_scales`
   mlx-serve uses 1.0.
-- `steps` (optional) marks a speed LoRA: the number of steps it is made for.
-  It only informs too. A client should then offer that `steps`,
-  `guidance_scale` 1 and scale 1.0, and allow one such LoRA at a time. LoRAs
-  without it are ordinary ones, to be stacked and scaled freely.
 - `trigger_words` (optional) are the words its training pictures were labelled
   with; many LoRAs do little unless the prompt has one. `mpd-llm` never
   changes the prompt: a client shows them, or adds one where the user sees it.
@@ -161,16 +157,15 @@ OpenAI has none.
   "data": [
     { "id": "flux/watercolor", "object": "lora", "models": ["mlx-community/FLUX.2-klein-4bit"], "scale": 0.8, "scale_range": [0.6, 1], "trigger_words": ["wtrclr"] },
     { "id": "krea/film-grain", "object": "lora" },
-    { "id": "qwen/fast-8step", "object": "lora", "models": ["mlx-community/Qwen-Image-8bit"], "steps": 8 }
+    { "id": "qwen/fast-8step", "object": "lora", "models": ["mlx-community/Qwen-Image-8bit"] }
   ]
 }
 ```
 
 `models` holds the ids of matching models that this VM sees. `[]` means none of
 them fits. No `models` means unknown: `llm.json` does not say, or the model
-list could not be read (the log line says why). `steps` is there only for
-speed LoRAs, the scale
-fields and `trigger_words` only when `llm.json` has them.
+list could not be read (the log line says why). The scale fields and
+`trigger_words` are there only when `llm.json` has them.
 
 #### Fake LoRAs for testing a UI
 

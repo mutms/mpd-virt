@@ -250,7 +250,7 @@ func TestConfigErrors(t *testing.T) {
 		`{"loras":{"paths":{"a":{"path":"/x","scale_range":[1,0.5]}}}}`,
 		`{"loras":{"paths":{"a":{"path":"/x","scale_range":[0.5,1],"scale":1.2}}}}`,
 		`{"loras":{"paths":{"a":{"path":"/x","scale_range":0.5}}}}`,
-		`{"loras":{"paths":{"a":{"path":"/x","steps":0}}}}`, `{"loras":{"paths":{"a":{"path":"/x","steps":"8"}}}}`,
+		`{"loras":{"paths":{"a":{"path":"/x","steps":8}}}}`,
 		`{"models":{"rules":{"*":{"denny":[]}}}}`,
 		`{"models":{"rules":{"14*":{}}}}`, `{"models":{"rules":{"mpd-141":{}}}}`, `{"models":{"rules":{"99":{}}}}`,
 		`{"models":{"rules":{"*":{"replace":"../x"}}}}`, `{"models":{"rules":{"*":{"replace":".."}}}}`,

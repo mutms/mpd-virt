@@ -39,14 +39,13 @@ var scalesOnly = regexp.MustCompile(`^[-+0-9.eE,\s\[\]]*$`)
 
 // loraFile is a LoRA on the Mac: in llm.json a path, or an object that also
 // has patterns of the models it fits, its recommended scale and the range
-// it works in, the step count a speed LoRA is made for, and the words that
-// trigger it in a prompt. These only inform the VMs; upstream judges a request.
+// it works in, and the words that trigger it in a prompt. These only inform
+// the VMs; upstream judges a request.
 type loraFile struct {
 	Path         string    `json:"path"`
 	Models       []string  `json:"models"`
 	Scale        *float64  `json:"scale"`
 	ScaleRange   []float64 `json:"scale_range"` // from, to
-	Steps        *int      `json:"steps"`
 	TriggerWords []string  `json:"trigger_words"`
 }
 
@@ -135,7 +134,6 @@ func (s *server) serveLoras(w http.ResponseWriter, r *http.Request, v view) erro
 		Models       *[]string `json:"models,omitempty"`
 		Scale        *float64  `json:"scale,omitempty"`
 		ScaleRange   []float64 `json:"scale_range,omitempty"`
-		Steps        *int      `json:"steps,omitempty"`
 		TriggerWords []string  `json:"trigger_words,omitempty"`
 	}
 	var (
@@ -146,7 +144,7 @@ func (s *server) serveLoras(w http.ResponseWriter, r *http.Request, v view) erro
 	data := []entry{}
 	for _, name := range v.loraNames() {
 		l := v.loraPaths[name]
-		e := entry{ID: name, Object: "lora", Scale: l.defaultScale(), ScaleRange: l.ScaleRange, Steps: l.Steps, TriggerWords: l.TriggerWords}
+		e := entry{ID: name, Object: "lora", Scale: l.defaultScale(), ScaleRange: l.ScaleRange, TriggerWords: l.TriggerWords}
 		if patterns := l.Models; patterns != nil {
 			if !listed {
 				models, listErr = s.modelsFor(r, v)

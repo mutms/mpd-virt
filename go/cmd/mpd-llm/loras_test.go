@@ -208,19 +208,6 @@ func TestLoraNameLikeAPath(t *testing.T) {
 	}
 }
 
-func TestLoraSteps(t *testing.T) {
-	s, got := setupLoras(t, `{"loras":{"paths":{"fast":{"path":"/x","steps":8},"style":{"path":"/y"}}}}`)
-	want := `{"data":[{"id":"fast","object":"lora","steps":8},{"id":"style","object":"lora"}],"object":"list"}`
-	if w := do(s, "GET", "/v1/loras", vm141, ""); w.Body.String() != want {
-		t.Errorf("got %s", w.Body)
-	}
-	// It only informs: the request keeps its own steps.
-	do(s, "POST", "/v1/images/generations", vm141, `{"lora_path":"fast","steps":40}`)
-	if got.body != `{"lora_paths":null,"lora_path":"/x","steps":40}` {
-		t.Errorf("forwarded %s", got.body)
-	}
-}
-
 func TestLoraTriggerWords(t *testing.T) {
 	s, _ := setupLoras(t, `{"loras":{"paths":{"a":{"path":"/x","trigger_words":["zzz style","🟫"]},"b":{"path":"/y","trigger_words":[]}}}}`)
 	want := `{"data":[{"id":"a","object":"lora","trigger_words":["zzz style","🟫"]},{"id":"b","object":"lora"}],"object":"list"}`

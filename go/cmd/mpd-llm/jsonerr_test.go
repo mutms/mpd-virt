@@ -16,7 +16,7 @@ func TestDecodeStrictSaysWhere(t *testing.T) {
 		"{}\n{}":                 "line 2: invalid character '{' after top-level value",
 		"{\n  \"modles\": {}\n}": "line 2: unknown field \"modles\"\n      \"modles\": {}\n      ^",
 		"{\n  \"models\": {\"rules\": {\"*\": {\n    \"deny\": \"a\"}}}\n}":       "line 3: \"models.rules.",
-		"{\"loras\": {\"paths\": {\"a\": {\"path\": \"/x\", \"steps\": \"8\"}}}}": "LoRA {\"path\": \"/x\", \"steps\": \"8\"}: \"steps\" has the wrong type: string",
+		"{\"loras\": {\"paths\": {\"a\": {\"path\": \"/x\", \"scale\": \"8\"}}}}": "LoRA {\"path\": \"/x\", \"scale\": \"8\"}: \"scale\" has the wrong type: string",
 		" \n": "the file is empty",
 	} {
 		var c llmConfig
