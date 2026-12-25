@@ -45,19 +45,22 @@ var version = "dev"
 // allowed maps each forwarded path to its one method. Paths match exactly:
 // no prefixes, no trailing slash, no percent-encoding.
 var allowed = map[string]string{
-	"/health":                http.MethodGet,
-	"/metrics":               http.MethodGet,
-	"/metrics.json":          http.MethodGet,
-	modelsPath:               http.MethodGet,
-	lorasPath:                http.MethodGet, // answered here
-	progressPath:             http.MethodGet,
-	"/v1/models/rescan":      http.MethodPost,
-	"/v1/chat/completions":   http.MethodPost,
-	"/v1/completions":        http.MethodPost,
-	"/v1/embeddings":         http.MethodPost,
-	"/v1/images/generations": http.MethodPost,
-	"/v1/images/edits":       http.MethodPost,
-	"/v1/video/generations":  http.MethodPost,
+	"/health":                     http.MethodGet,
+	"/metrics":                    http.MethodGet,
+	"/metrics.json":               http.MethodGet,
+	modelsPath:                    http.MethodGet,
+	lorasPath:                     http.MethodGet, // answered here
+	progressPath:                  http.MethodGet,
+	"/v1/models/rescan":           http.MethodPost,
+	"/v1/chat/completions":        http.MethodPost,
+	"/v1/completions":             http.MethodPost,
+	"/v1/embeddings":              http.MethodPost,
+	"/v1/images/generations":      http.MethodPost,
+	"/v1/images/edits":            http.MethodPost,
+	"/v1/video/generations":       http.MethodPost,
+	"/v1/audio/speech":            http.MethodPost,
+	"/v1/audio/music-generations": http.MethodPost,
+	"/v1/audio/sound-generations": http.MethodPost,
 }
 
 // maxBody caps a request body: it is read whole to log the model.

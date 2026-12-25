@@ -53,7 +53,7 @@ func TestLoraNamesBecomePaths(t *testing.T) {
 		// A nested field must not be the first one mlx-serve finds.
 		`{"a":{"lora_paths":["/etc/x"]}}`: `{"lora_paths":null,"lora_path":null,"a":{"lora_paths":["/etc/x"]}}`,
 	} {
-		for _, path := range []string{"/v1/images/generations", "/v1/video/generations"} {
+		for _, path := range []string{"/v1/images/generations", "/v1/video/generations", "/v1/audio/speech", "/v1/audio/music-generations", "/v1/audio/sound-generations"} {
 			if w := do(s, "POST", path, vm141, body); w.Code != 200 || got.body != want {
 				t.Errorf("%s %s: code %d\ngot  %s\nwant %s", path, body, w.Code, got.body, want)
 			}

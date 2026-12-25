@@ -84,7 +84,8 @@ listeners on `127.0.0.1`. `mpd-llm`, while it runs, is the one deliberate
 exception: it forwards only an allow-list of endpoints (`GET /health`,
 `/metrics`, `/metrics.json`, `/v1/models`, `/v1/loras`, `/v1/load-progress`; `POST /v1/models/rescan`, `/v1/chat/completions`,
 `/v1/completions`, `/v1/embeddings`, `/v1/images/generations`, `/v1/images/edits`,
-`/v1/video/generations`), only from
+`/v1/video/generations`, `/v1/audio/speech`, `/v1/audio/music-generations`,
+`/v1/audio/sound-generations`), only from
 `10.161.0.0/16`, to a server on the Mac's loopback. It refuses the Mac's own
 address and any request with an `Origin` header, so a web page cannot use it. With
 `~/.mpd-virt/llm-token` it adds that server's API key itself, in place of

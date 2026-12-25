@@ -37,7 +37,7 @@ Web pages are kept out, since `mpd-llm` would add the API key for them too:
 | Method | Paths |
 |---|---|
 | `GET` | `/health`, `/metrics`, `/metrics.json`, `/v1/models`, `/v1/loras` (answered by `mpd-llm` itself), `/v1/load-progress` |
-| `POST` | `/v1/models/rescan`, `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/images/generations`, `/v1/images/edits`, `/v1/video/generations` |
+| `POST` | `/v1/models/rescan`, `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `/v1/images/generations`, `/v1/images/edits`, `/v1/video/generations`, `/v1/audio/speech`, `/v1/audio/music-generations`, `/v1/audio/sound-generations` |
 
 The server's other management endpoints (loading models, providers, caches)
 are deliberately not on the list. `/v1/models/rescan` only makes mlx-serve look
@@ -116,7 +116,8 @@ access control.
 mlx-serve takes LoRAs as absolute paths on its own disk. `paths` gives them
 names instead, one table for all VMs; `path` must be absolute. A VM sends names
 where mlx-serve expects paths, in `lora_paths` or `lora_path` of
-`/v1/images/generations`, `/v1/images/edits` and `/v1/video/generations`:
+`/v1/images/generations`, `/v1/images/edits`, `/v1/video/generations` and the
+`/v1/audio/` endpoints:
 
 ```json
 { "prompt": "…", "lora_paths": ["flux/watercolor"], "lora_scales": [0.8] }

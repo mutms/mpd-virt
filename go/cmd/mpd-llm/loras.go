@@ -25,11 +25,15 @@ import (
 const lorasPath = "/v1/loras"
 
 // takesLoras are the endpoints with LoRA fields. In any other request the
-// same words are only data, such as a tool's schema.
+// same words are only data, such as a tool's schema. mlx-serve reads the
+// fields for every kind of media, also where no model takes a LoRA.
 var takesLoras = map[string]bool{
-	"/v1/images/generations": true,
-	"/v1/images/edits":       true,
-	"/v1/video/generations":  true,
+	"/v1/images/generations":      true,
+	"/v1/images/edits":            true,
+	"/v1/video/generations":       true,
+	"/v1/audio/speech":            true,
+	"/v1/audio/music-generations": true,
+	"/v1/audio/sound-generations": true,
 }
 
 // scalesOnly is all that lora_scale and lora_scales may hold in a form:
